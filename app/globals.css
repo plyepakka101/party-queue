@@ -136,3 +136,14 @@ body:has(main.tv) .app-banner { display: none; }
 .score-num { font-size: 3.2rem; font-weight: 800; color: #ffc45c; line-height: 1.1; margin: 6px 0; }
 .score-num span { font-size: 1.2rem; color: #9aa4b5; font-weight: 500; }
 .score-label { margin: 6px 0 8px; font-size: 1.05rem; }
+/* room color themes */
+body:has([data-theme="neon"]) { background: radial-gradient(1000px 650px at 10% 0%, #5b1066 0%, transparent 60%), radial-gradient(900px 600px at 95% 10%, #0e4f6e 0%, transparent 60%), #090612; }
+body:has([data-theme="cyberpunk"]) { background: radial-gradient(1000px 650px at 15% -10%, #6b1d4a 0%, transparent 60%), radial-gradient(900px 600px at 90% 5%, #5c4b0e 0%, transparent 60%), #0b0a14; }
+body:has([data-theme="sunset"]) { background: radial-gradient(1000px 650px at 10% -10%, #6e281d 0%, transparent 60%), radial-gradient(900px 600px at 95% 0%, #5e1d4b 0%, transparent 60%), #140c10; }
+body:has([data-theme="ocean"]) { background: radial-gradient(1000px 650px at 10% -10%, #0d4a5e 0%, transparent 60%), radial-gradient(900px 600px at 95% 0%, #103266 0%, transparent 60%), #07111a; }
+body:has([data-theme="midnight"]) { background: #090b0f; }
+[data-theme="neon"] .caption { background: #140824; border-top: 1px solid rgba(240, 82, 255, 0.35); }
+[data-theme="cyberpunk"] .caption { background: #161024; border-top: 1px solid rgba(255, 214, 10, 0.4); }
+[data-theme="sunset"] .caption { background: #211014; border-top: 1px solid rgba(255, 138, 92, 0.4); }
+[data-theme="ocean"] .caption { background: #081a26; border-top: 1px solid rgba(63, 208, 192, 0.4); }
+[data-theme="midnight"] .caption { background: #090b0f; border-top: 1px solid rgba(255, 255, 255, 0.12); }

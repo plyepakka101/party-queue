@@ -10,6 +10,7 @@ import { REACTIONS } from '../../../lib/effects.js';
 import { formatDuration, formatHistoryText, parseVideoId } from '../../../lib/queue.js';
 import { QUICK_PICKS, pushRecentSearch } from '../../../lib/picks.js';
 import { mapShortcut } from '../../../lib/shortcuts.js';
+import { THEMES } from '../../../lib/themes.js';
 import { useRoomLive } from '../../../lib/useRoomLive.js';
 import { useWakeLock } from '../../../lib/useWakeLock.js';
 
@@ -141,7 +142,7 @@ export default function Room({ params }) {
   async function sendShout(e) {
     e.preventDefault();
     if (!shout.trim()) return;
-    if (await send({ action: 'shout', text: shout, nickname })) {
+    if (await send({ action: 'shout', text: shout, nickname, userId: userId.current, hostToken: admin })) {
       setShout('');
       setMessage('ส่งข้อความขึ้นจอแล้ว');
     }
@@ -191,14 +192,21 @@ export default function Room({ params }) {
 
   const getPlaybackTime = useCallback(() => status.current?.()?.position ?? null, []);
 
-  const { voters = [], settings, history = [] } = state;
+  const { voters = [], settings, history = [], banned = [] } = state;
   const voted = voters.includes(userId.current);
   const setting = (key, value) => send({
     action: 'settings',
     hostToken: admin,
     ...settings,
-    [key]: key === 'locked' ? Boolean(value) : Number(value),
+    [key]: key === 'locked' ? Boolean(value) : key === 'theme' ? String(value) : Number(value),
   });
+
+  async function banGuest(targetId, targetName) {
+    if (!window.confirm(`เตะและลบเพลงรอคิวทั้งหมดของ "${targetName}"?`)) return;
+    if (await send({ action: 'ban', userId: targetId, hostToken: admin })) {
+      setMessage(`จำกัดสิทธิ์ "${targetName}" และลบคิวแล้ว`);
+    }
+  }
 
   async function clearQueue() {
     if (!window.confirm('ล้างเพลงที่รอคิวทั้งหมด?')) return;
@@ -309,7 +317,10 @@ export default function Room({ params }) {
   }
 
   return (
-    <main className={[hostToken && 'host', tv && 'tv'].filter(Boolean).join(' ')}>
+    <main
+      className={[hostToken && 'host', tv && 'tv'].filter(Boolean).join(' ')}
+      data-theme={settings?.theme || 'default'}
+    >
       <header className="bar">
         <a className="brand" href="/"><img src="/icon-192.png" alt="" />Party Queue</a>
         <span className="chip">ห้อง <b>{code}</b></span>
@@ -401,7 +412,7 @@ export default function Room({ params }) {
                 type="button"
                 className="ghost fx-btn"
                 key={emoji}
-                onClick={() => send({ action: 'react', emoji, nickname })}
+                onClick={() => send({ action: 'react', emoji, nickname, userId: userId.current, hostToken: admin })}
               >
                 {emoji}
               </button>
@@ -445,6 +456,20 @@ export default function Room({ params }) {
                 ].map(([sec, label]) => <option key={sec} value={sec}>{label}</option>)}
               </select>
             </label>
+            <label className="row">
+              <span>🎨 ธีมสีห้อง</span>
+              <select value={settings.theme ?? 'default'} onChange={(e) => setting('theme', e.target.value)}>
+                {THEMES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+              </select>
+            </label>
+            {banned.length > 0 && (
+              <div className="row">
+                <span>ผู้ถูกจำกัดสิทธิ์ ({banned.length} คน)</span>
+                <button type="button" className="ghost" onClick={() => send({ action: 'unban', hostToken: admin })}>
+                  ปลดบล็อกทั้งหมด
+                </button>
+              </div>
+            )}
             {hostToken && (
               <p><small>คีย์ลัด: Space เล่น/พัก · End ข้าม · ↑/↓ เสียง · M ปิดเสียง · F โหมดทีวี · / ค้นหา</small></p>
             )}
@@ -537,8 +562,30 @@ export default function Room({ params }) {
         </div>
         {state.queue.map((item, i) => (
           <div className="row queued" key={item.id}>
-            <span>{i + 1}. {item.title} <small>{item.nickname}</small></span>
+            <span>
+              {i + 1}. {item.priority > 0 ? '📌 ' : ''}{item.title} <small>{item.nickname}</small>
+            </span>
             {star(item.video_id, item.title)}
+            {admin && i > 0 && (
+              <button
+                type="button"
+                className="ghost"
+                title="ดันขึ้นคิวถัดไป"
+                onClick={() => send({ action: 'promote', id: item.id, hostToken: admin })}
+              >
+                ⬆️
+              </button>
+            )}
+            {admin && item.user_id !== userId.current && (
+              <button
+                type="button"
+                className="ghost"
+                title={`เตะ ${item.nickname} และลบคิว`}
+                onClick={() => banGuest(item.user_id, item.nickname)}
+              >
+                🚫
+              </button>
+            )}
             {admin && <button onClick={() => send({ action: 'remove', id: item.id, hostToken: admin })}>ลบ</button>}
           </div>
         ))}

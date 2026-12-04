@@ -3,6 +3,7 @@ import { REMOTE_COMMANDS } from '../../../../lib/audio.js';
 import { REACTIONS, sanitizeMessage } from '../../../../lib/effects.js';
 import { fairOrder, parseVideoId } from '../../../../lib/queue.js';
 import { broadcastRoomUpdate } from '../../../../lib/realtime.js';
+import { isValidTheme } from '../../../../lib/themes.js';
 
 const fail = (error, status = 400) => Response.json({ error }, { status });
 const okAndNotify = (code, action) => {
@@ -41,13 +42,15 @@ export async function GET(_req, { params }) {
     skipVotes: room.skip_votes,
     maxDuration: room.max_duration ?? 0,
     locked: Boolean(room.locked),
+    theme: isValidTheme(room.theme) ? room.theme : 'default',
   };
+  const banned = Array.isArray(room.banned_users) ? room.banned_users : [];
   const control = { seq: room.command_seq, name: room.command };
   // age is measured with the server clock, so the screens' clocks do not matter
   const sync = playing && room.sync_item === playing.id
     ? { position: room.sync_pos, playing: room.sync_playing, age: (Date.now() - Date.parse(room.sync_at)) / 1000 }
     : null;
-  return Response.json({ playing, queue, history, voters, events, settings, control, sync });
+  return Response.json({ playing, queue, history, voters, events, banned, settings, control, sync });
 }
 
 export async function POST(req, { params }) {
@@ -56,8 +59,14 @@ export async function POST(req, { params }) {
   const state = await load(code);
   if (!state) return fail('ไม่พบห้องนี้', 404);
 
+  const bannedList = Array.isArray(state.room.banned_users) ? state.room.banned_users : [];
+  const isOwner = body.hostToken === state.room.host_token;
+  if (!isOwner && body.userId && bannedList.includes(String(body.userId))) {
+    return fail('คุณถูกเจ้าของห้องจำกัดสิทธิ์ในห้องนี้', 403);
+  }
+
   if (body.action === 'add') {
-    if (state.room.locked && body.hostToken !== state.room.host_token) {
+    if (state.room.locked && !isOwner) {
       return fail('ห้องปิดรับคิวชั่วคราว', 403);
     }
     const videoId = parseVideoId(`https://youtu.be/${body.videoId}`);
@@ -166,8 +175,31 @@ export async function POST(req, { params }) {
     };
     if (body.maxDuration !== undefined) patch.max_duration = clamp(body.maxDuration, 0, 3600);
     if (body.locked !== undefined) patch.locked = Boolean(body.locked);
+    if (body.theme !== undefined && isValidTheme(body.theme)) patch.theme = body.theme;
     check(await db().from('rooms').update(patch).eq('code', code));
     return okAndNotify(code, 'settings');
+  }
+
+  if (body.action === 'promote') {
+    const maxPrio = state.queue.reduce((m, i) => Math.max(m, Number(i.priority) || 0), 0);
+    check(await db().from('queue_items').update({ priority: maxPrio + 1 }).eq('id', body.id).eq('room_code', code));
+    return okAndNotify(code, 'promote');
+  }
+
+  if (body.action === 'ban') {
+    const target = String(body.userId ?? '').slice(0, 64);
+    if (!target) return fail('ไม่พบผู้ใช้');
+    const nextBanned = Array.from(new Set([...bannedList, target]));
+    check(await db().from('rooms').update({ banned_users: nextBanned }).eq('code', code));
+    check(await db().from('queue_items').delete().eq('room_code', code).eq('status', 'queued').eq('user_id', target));
+    return okAndNotify(code, 'ban');
+  }
+
+  if (body.action === 'unban') {
+    const target = String(body.userId ?? '');
+    const nextBanned = target ? bannedList.filter((u) => u !== target) : [];
+    check(await db().from('rooms').update({ banned_users: nextBanned }).eq('code', code));
+    return okAndNotify(code, 'unban');
   }
 
   if (body.action === 'clear') {

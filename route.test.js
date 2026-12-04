@@ -62,7 +62,7 @@ test('per-user limit and vote skip', async () => {
 
   assert.equal((await post({ action: 'settings', maxPerUser: 0, skipVotes: 5 })).status, 403);
   await post({ action: 'settings', hostToken: 'h', maxPerUser: 99, skipVotes: 0 });
-  assert.deepEqual((await get()).settings, { maxPerUser: 10, skipVotes: 1, maxDuration: 0, locked: false });
+  assert.deepEqual((await get()).settings, { maxPerUser: 10, skipVotes: 1, maxDuration: 0, locked: false, theme: 'default' });
 });
 
 test('remote control needs the owner token and counts each command', async () => {
@@ -129,4 +129,25 @@ test('stores valid emoji reactions and shoutout messages in room events', async 
   assert.equal(events[0].content, '🔥');
   assert.equal(events[1].kind, 'message');
   assert.equal(events[1].content, 'ร้องเพราะมาก!');
+});
+
+test('supports promote (Play Next), ban/unban guest, and room themes', async () => {
+  await post({ action: 'settings', hostToken: 'h', maxPerUser: 10, skipVotes: 2, maxDuration: 0, locked: false, theme: 'cyberpunk' });
+  assert.equal((await get()).settings.theme, 'cyberpunk');
+
+  await add('u1');
+  await add('u2');
+  const before = (await get()).queue;
+  const secondId = before[1].id;
+  await post({ action: 'promote', id: secondId, hostToken: 'h' });
+  assert.equal((await get()).queue[0].id, secondId);
+
+  // banning u2 removes their queued items and blocks new adds
+  await post({ action: 'ban', userId: 'u2', hostToken: 'h' });
+  assert.equal((await get()).queue.some((i) => i.user_id === 'u2'), false);
+  assert.equal((await add('u2')).status, 403);
+
+  // unbanning restores access
+  await post({ action: 'unban', userId: 'u2', hostToken: 'h' });
+  assert.equal((await add('u2')).status, 200);
 });

@@ -5,6 +5,8 @@ create table rooms (
   skip_votes int not null default 2,
   max_duration int not null default 0,  -- seconds, 0 = unlimited
   locked boolean not null default false,
+  theme text not null default 'default',
+  banned_users text[] not null default '{}',
   command text,                         -- last remote control command
   command_seq int not null default 0,
   sync_item bigint,                     -- playback position of the main screen
@@ -21,6 +23,7 @@ create table queue_items (
   title text not null,
   user_id text not null,
   nickname text not null,
+  priority int not null default 0,
   status text not null default 'queued' check (status in ('queued','playing','done')),
   created_at timestamptz not null default now()
 );

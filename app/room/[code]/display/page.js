@@ -76,7 +76,11 @@ export default function Display({ params }) {
   }, [ready, state]);
 
   return (
-    <div className="display" onDoubleClick={() => document.documentElement.requestFullscreen?.().catch(() => {})}>
+    <div
+      className="display"
+      data-theme={state.settings?.theme || 'default'}
+      onDoubleClick={() => document.documentElement.requestFullscreen?.().catch(() => {})}
+    >
       <div className="player" ref={box} />
       {!state.playing && <Idle text={error || `ห้อง ${code} · รอเพลง`} />}
       <LyricsOverlay title={state.playing?.title} enabled={showLyrics} getTime={getPlaybackTime} />

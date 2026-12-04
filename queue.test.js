@@ -11,6 +11,14 @@ test('fair order alternates users', () => {
 test('the user now playing goes after others', () => {
   assert.deepEqual(fairOrder([q(1, 'a'), q(2, 'b')], 'a').map((i) => i.id), [2, 1]);
 });
+test('promoted items jump ahead of normal fair order', () => {
+  const out = fairOrder([
+    { id: 1, user_id: 'a', priority: 0 },
+    { id: 2, user_id: 'b', priority: 0 },
+    { id: 3, user_id: 'a', priority: 1 },
+  ]);
+  assert.deepEqual(out.map((i) => i.id), [3, 1, 2]);
+});
 test('parses youtube links', () => {
   for (const u of ['https://youtu.be/abcdefghijk?si=x', 'https://www.youtube.com/watch?v=abcdefghijk', 'https://youtube.com/shorts/abcdefghijk']) {
     assert.equal(parseVideoId(u), 'abcdefghijk');
