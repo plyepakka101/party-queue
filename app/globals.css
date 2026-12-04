@@ -111,3 +111,12 @@ body:has(main.tv) .app-banner { display: none; }
   .fx-emoji, .fx-marquee span { animation: none; }
   .fx-marquee { text-align: center; }
 }
+/* synced lyrics overlay */
+.lyrics-overlay { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%);
+  width: min(92%, 780px); padding: 10px 16px; border-radius: 14px; text-align: center;
+  background: rgba(10, 14, 20, 0.78); backdrop-filter: blur(8px); pointer-events: none; z-index: 12; }
+.display .lyrics-overlay { bottom: 70px; }
+.lyrics-overlay p { margin: 2px 0; line-height: 1.35; }
+.lyrics-current { font-size: clamp(1.05rem, 2.4vw, 1.65rem); font-weight: 700; color: #ffd166;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.7); }
+.lyrics-next { font-size: clamp(0.85rem, 1.7vw, 1.15rem); color: rgba(242, 244, 248, 0.75); }

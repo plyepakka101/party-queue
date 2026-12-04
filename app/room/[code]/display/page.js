@@ -2,6 +2,7 @@
 import { use, useCallback, useEffect, useRef, useState } from 'react';
 import Idle from '../../../Idle.js';
 import StageEffects from '../StageEffects.js';
+import LyricsOverlay from '../LyricsOverlay.js';
 import { seekTarget } from '../../../../lib/sync.js';
 import { useRoomLive } from '../../../../lib/useRoomLive.js';
 import { useWakeLock } from '../../../../lib/useWakeLock.js';
@@ -15,7 +16,9 @@ export default function Display({ params }) {
   const [ready, setReady] = useState(false);
   const [state, setState] = useState({ playing: null, queue: [] });
   const [error, setError] = useState('');
+  const [showLyrics, setShowLyrics] = useState(false);
   const wakeLock = useWakeLock(true);
+  const getPlaybackTime = useCallback(() => player.current?.getCurrentTime?.() ?? null, []);
 
   useEffect(() => {
     const create = () => {
@@ -76,10 +79,19 @@ export default function Display({ params }) {
     <div className="display" onDoubleClick={() => document.documentElement.requestFullscreen?.().catch(() => {})}>
       <div className="player" ref={box} />
       {!state.playing && <Idle text={error || `ห้อง ${code} · รอเพลง`} />}
+      <LyricsOverlay title={state.playing?.title} enabled={showLyrics} getTime={getPlaybackTime} />
       <StageEffects events={state.events} />
       <div className="caption">
         <span>{state.playing ? `♪ ${state.playing.title} (${state.playing.nickname})` : `ห้อง ${code}`}</span>
         <span>{state.queue[0] ? `ถัดไป: ${state.queue[0].title} (${state.queue[0].nickname})` : 'ดับเบิลคลิกแถบนี้เพื่อเต็มจอ'}</span>
+        <button
+          type="button"
+          className={showLyrics ? '' : 'ghost'}
+          onClick={(e) => { e.stopPropagation(); setShowLyrics((v) => !v); }}
+          onDoubleClick={(e) => e.stopPropagation()}
+        >
+          {showLyrics ? '📝 เนื้อเพลง: เปิด' : '📝 เนื้อเพลง'}
+        </button>
         {wakeLock.supported && (
           <button
             type="button"

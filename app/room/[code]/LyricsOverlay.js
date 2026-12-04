@@ -1,0 +1,64 @@
+'use client';
+import { useEffect, useState } from 'react';
+import { activeLyricLine } from '../../../lib/lyrics.js';
+
+export default function LyricsOverlay({ title, enabled, getTime, offset = 0 }) {
+  const [lines, setLines] = useState([]);
+  const [statusText, setStatusText] = useState('');
+  const [display, setDisplay] = useState({ current: '', next: '' });
+
+  useEffect(() => {
+    if (!enabled || !title) {
+      setLines([]);
+      setStatusText('');
+      setDisplay({ current: '', next: '' });
+      return;
+    }
+    let cancelled = false;
+    setLines([]);
+    setDisplay({ current: '', next: '' });
+    setStatusText('กำลังค้นหาเนื้อเพลง...');
+
+    fetch(`/api/lyrics?title=${encodeURIComponent(title)}`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (cancelled) return;
+        if (data?.found && data.lines?.length) {
+          setLines(data.lines);
+          setStatusText('');
+        } else {
+          setLines([]);
+          setStatusText('ไม่พบเนื้อเพลงซิงก์สำหรับเพลงนี้');
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setStatusText('');
+      });
+
+    return () => { cancelled = true; };
+  }, [title, enabled]);
+
+  useEffect(() => {
+    if (!enabled || !lines.length) return;
+    const tick = () => {
+      const pos = getTime?.();
+      if (typeof pos === 'number' && Number.isFinite(pos)) {
+        setDisplay(activeLyricLine(lines, pos, offset));
+      }
+    };
+    tick();
+    const timer = setInterval(tick, 200);
+    return () => clearInterval(timer);
+  }, [enabled, lines, getTime, offset]);
+
+  if (!enabled || !title) return null;
+  if (!display.current && !display.next && !statusText) return null;
+
+  return (
+    <div className="lyrics-overlay" aria-live="polite">
+      {display.current && <p className="lyrics-current">{display.current}</p>}
+      {display.next && <p className="lyrics-next">{display.next}</p>}
+      {!display.current && !display.next && statusText && <p className="lyrics-next">{statusText}</p>}
+    </div>
+  );
+}

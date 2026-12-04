@@ -3,6 +3,7 @@ import { use, useCallback, useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import Player from './Player.js';
 import StageEffects from './StageEffects.js';
+import LyricsOverlay from './LyricsOverlay.js';
 import Idle from '../../Idle.js';
 import { REACTIONS } from '../../../lib/effects.js';
 import { formatDuration, formatHistoryText, parseVideoId } from '../../../lib/queue.js';
@@ -31,6 +32,8 @@ export default function Room({ params }) {
   const [canListen, setCanListen] = useState(false);
   const [listening, setListening] = useState(false);
   const [autoFade, setAutoFade] = useState(true);
+  const [showLyrics, setShowLyrics] = useState(false);
+  const [lyricOffset, setLyricOffset] = useState(0);
   const [audio, setAudio] = useState({ volume: 100, muted: false });
   const wakeLock = useWakeLock(false);
   const controls = useRef(null);
@@ -83,6 +86,7 @@ export default function Room({ params }) {
     setRemoteToken(localStorage.getItem(`remote:${code}`));
     setCanListen(Boolean(window.SpeechRecognition || window.webkitSpeechRecognition));
     setAutoFade(localStorage.getItem('autoFade') !== '0');
+    setShowLyrics(localStorage.getItem('showLyrics') === '1');
     try { setFavorites(JSON.parse(localStorage.getItem('favorites')) ?? []); } catch {}
     try { setRecent(JSON.parse(localStorage.getItem('recentSearches')) ?? []); } catch {}
     QRCode.toDataURL(window.location.href, { margin: 1 }).then(setQr);
@@ -176,6 +180,14 @@ export default function Room({ params }) {
     setAutoFade(next);
     localStorage.setItem('autoFade', next ? '1' : '0');
   }
+
+  function toggleLyrics() {
+    const next = !showLyrics;
+    setShowLyrics(next);
+    localStorage.setItem('showLyrics', next ? '1' : '0');
+  }
+
+  const getPlaybackTime = useCallback(() => status.current?.()?.position ?? null, []);
 
   const { voters = [], settings, history = [] } = state;
   const voted = voters.includes(userId.current);
@@ -321,6 +333,7 @@ export default function Room({ params }) {
               onAudioChange={setAudio}
             />
             {!state.playing && <Idle text="สแกน QR แล้วส่งเพลงแรกได้เลย" />}
+            <LyricsOverlay title={state.playing?.title} enabled={showLyrics} getTime={getPlaybackTime} offset={lyricOffset} />
             <StageEffects events={state.events} />
           </div>
         )}
@@ -341,6 +354,17 @@ export default function Room({ params }) {
               <button className={autoFade ? '' : 'ghost'} onClick={toggleAutoFade}>
                 {autoFade ? '🌊 Auto-Fade: เปิด' : '🌊 Auto-Fade: ปิด'}
               </button>
+            )}
+            {hostToken && (
+              <button className={showLyrics ? '' : 'ghost'} onClick={toggleLyrics}>
+                {showLyrics ? '📝 เนื้อเพลง: เปิด' : '📝 เนื้อเพลง: ปิด'}
+              </button>
+            )}
+            {hostToken && showLyrics && (
+              <>
+                <button type="button" className="ghost" onClick={() => setLyricOffset((o) => Number((o - 0.5).toFixed(1)))}>⏪ -0.5วิ</button>
+                <button type="button" className="ghost" onClick={() => setLyricOffset((o) => Number((o + 0.5).toFixed(1)))}>⏩ +0.5วิ ({lyricOffset >= 0 ? `+${lyricOffset}` : lyricOffset}s)</button>
+              </>
             )}
             {hostToken && <button onClick={toggleTv}>{tv ? '✕ ออกจากโหมดทีวี' : '📺 โหมดทีวี'}</button>}
             {hostToken && <button onClick={() => window.open(`/room/${code}/display`, 'display', 'width=960,height=600')}>🖥️ จอที่ 2</button>}
