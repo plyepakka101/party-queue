@@ -26,7 +26,7 @@ section { min-width: 0; }
 main.tv { max-width: none; display: grid; grid-template-columns: 3fr 1fr; gap: 0 16px; align-items: start; }
 main.tv > header, main.tv > p { grid-column: 1 / -1; }
 main.tv .left details, main.tv .right > input, main.tv .right > form, main.tv .right > label,
-main.tv .right > p, main.tv .right > .row:not(.queued), main.tv .right > details { display: none; }
+main.tv .right > p, main.tv .right > .picks, main.tv .right > .row:not(.queued), main.tv .right > details { display: none; }
 /* keep the guest QR on screen in TV mode */
 main.tv .invite { position: fixed; right: 16px; bottom: 16px; width: 220px; }
 main.tv .invite .qr { margin: 0 auto; width: 100%; }
@@ -82,3 +82,8 @@ button.big { flex: 1; font-size: 1.15rem; padding: 16px; }
 .app-banner.bottom { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%);
   width: min(520px, calc(100% - 24px)); border-radius: 16px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45); }
 body:has(main.tv) .app-banner { display: none; }
+/* quick picks & recent searches */
+.picks { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; }
+.pick { padding: 6px 12px; border-radius: 999px; font-size: 0.85rem; font-weight: 500;
+  background: rgba(255,255,255,0.08); color: inherit; border: 1px solid rgba(255,255,255,0.12); }
+.pick.recent { border-color: rgba(255, 179, 64, 0.4); }

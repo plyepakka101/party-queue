@@ -4,6 +4,7 @@ import QRCode from 'qrcode';
 import Player from './Player.js';
 import Idle from '../../Idle.js';
 import { formatDuration, formatHistoryText, parseVideoId } from '../../../lib/queue.js';
+import { QUICK_PICKS, pushRecentSearch } from '../../../lib/picks.js';
 import { mapShortcut } from '../../../lib/shortcuts.js';
 import { useWakeLock } from '../../../lib/useWakeLock.js';
 
@@ -19,6 +20,7 @@ export default function Room({ params }) {
   const [qr, setQr] = useState('');
   const [karaoke, setKaraoke] = useState(false);
   const [favorites, setFavorites] = useState([]);
+  const [recent, setRecent] = useState([]);
   const [tv, setTv] = useState(false);
   const [remoteToken, setRemoteToken] = useState(null);
   const [remoteQr, setRemoteQr] = useState('');
@@ -78,6 +80,7 @@ export default function Room({ params }) {
     setCanListen(Boolean(window.SpeechRecognition || window.webkitSpeechRecognition));
     setAutoFade(localStorage.getItem('autoFade') !== '0');
     try { setFavorites(JSON.parse(localStorage.getItem('favorites')) ?? []); } catch {}
+    try { setRecent(JSON.parse(localStorage.getItem('recentSearches')) ?? []); } catch {}
     QRCode.toDataURL(window.location.href, { margin: 1 }).then(setQr);
     refresh();
     // the player screen checks more often so the remote feels responsive
@@ -245,8 +248,14 @@ export default function Room({ params }) {
     setMessage('');
     const videoId = parseVideoId(query);
     if (videoId) return add(videoId);
-    if (!query.trim()) return;
-    const res = await fetch(`/api/search?q=${encodeURIComponent(karaoke ? `${query} คาราโอเกะ` : query)}`);
+    const trimmed = query.trim();
+    if (!trimmed) return;
+    setRecent((prev) => {
+      const nextList = pushRecentSearch(prev, trimmed);
+      localStorage.setItem('recentSearches', JSON.stringify(nextList));
+      return nextList;
+    });
+    const res = await fetch(`/api/search?q=${encodeURIComponent(karaoke ? `${trimmed} คาราโอเกะ` : trimmed)}`);
     const data = await res.json().catch(() => ({}));
     setResults(data.results ?? []);
     setMessage(data.error ?? '');
@@ -405,6 +414,20 @@ export default function Room({ params }) {
           <button>ส่ง</button>
         </form>
         <label><input type="checkbox" checked={karaoke} onChange={(e) => setKaraoke(e.target.checked)} /> 🎤 ค้นแบบคาราโอเกะ</label>
+        {results.length === 0 && (
+          <div className="picks">
+            {recent.map((q) => (
+              <button type="button" className="pick recent" key={`r:${q}`} onClick={() => { setText(q); search(q); }}>
+                🕘 {q}
+              </button>
+            ))}
+            {QUICK_PICKS.map((q) => (
+              <button type="button" className="pick" key={q} onClick={() => { setText(q); search(q); }}>
+                {q}
+              </button>
+            ))}
+          </div>
+        )}
         <p>{message}</p>
 
         {results.map((r) => {
