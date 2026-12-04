@@ -2,6 +2,7 @@
 import { use, useEffect, useRef, useState } from 'react';
 import Idle from '../../../Idle.js';
 import { seekTarget } from '../../../../lib/sync.js';
+import { useWakeLock } from '../../../../lib/useWakeLock.js';
 
 // Second screen: same video as the main screen, always muted.
 export default function Display({ params }) {
@@ -12,6 +13,7 @@ export default function Display({ params }) {
   const [ready, setReady] = useState(false);
   const [state, setState] = useState({ playing: null, queue: [] });
   const [error, setError] = useState('');
+  const wakeLock = useWakeLock(true);
 
   useEffect(() => {
     const create = () => {
@@ -74,6 +76,16 @@ export default function Display({ params }) {
       <div className="caption">
         <span>{state.playing ? `♪ ${state.playing.title} (${state.playing.nickname})` : `ห้อง ${code}`}</span>
         <span>{state.queue[0] ? `ถัดไป: ${state.queue[0].title} (${state.queue[0].nickname})` : 'ดับเบิลคลิกแถบนี้เพื่อเต็มจอ'}</span>
+        {wakeLock.supported && (
+          <button
+            type="button"
+            className={wakeLock.active ? '' : 'ghost'}
+            onClick={(e) => { e.stopPropagation(); wakeLock.toggle(); }}
+            onDoubleClick={(e) => e.stopPropagation()}
+          >
+            {wakeLock.active ? '💡 จอไม่ดับ' : '💡 เปิดจอไม่ดับ'}
+          </button>
+        )}
       </div>
     </div>
   );

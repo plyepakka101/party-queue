@@ -4,6 +4,7 @@ import QRCode from 'qrcode';
 import Player from './Player.js';
 import Idle from '../../Idle.js';
 import { formatHistoryText, parseVideoId } from '../../../lib/queue.js';
+import { useWakeLock } from '../../../lib/useWakeLock.js';
 
 export default function Room({ params }) {
   const code = use(params).code.toUpperCase();
@@ -22,6 +23,7 @@ export default function Room({ params }) {
   const [remoteQr, setRemoteQr] = useState('');
   const [canListen, setCanListen] = useState(false);
   const [listening, setListening] = useState(false);
+  const wakeLock = useWakeLock(false);
   const controls = useRef(null);
   const lastSeq = useRef(null);
   const status = useRef(null);
@@ -59,7 +61,9 @@ export default function Room({ params }) {
     userId.current = localStorage.getItem('userId') || Math.random().toString(36).slice(2);
     localStorage.setItem('userId', userId.current);
     setNickname(localStorage.getItem('nickname') || '');
-    setHostToken(localStorage.getItem(`host:${code}`));
+    const savedHost = localStorage.getItem(`host:${code}`);
+    setHostToken(savedHost);
+    if (savedHost) wakeLock.setEnabled(true);
     // a remote link carries the owner token after "#", which is never sent to the server
     const fromLink = new URLSearchParams(window.location.hash.slice(1)).get('remote');
     if (fromLink) {
@@ -231,6 +235,11 @@ export default function Room({ params }) {
             <button onClick={next}>⏭ ข้าม</button>
             {hostToken && <button onClick={toggleTv}>{tv ? '✕ ออกจากโหมดทีวี' : '📺 โหมดทีวี'}</button>}
             {hostToken && <button onClick={() => window.open(`/room/${code}/display`, 'display', 'width=960,height=600')}>🖥️ จอที่ 2</button>}
+            {hostToken && wakeLock.supported && (
+              <button className={wakeLock.active ? '' : 'ghost'} onClick={wakeLock.toggle}>
+                {wakeLock.active ? '💡 จอไม่ดับ: เปิด' : '💡 จอไม่ดับ: ปิด'}
+              </button>
+            )}
           </div>
         )}
 
