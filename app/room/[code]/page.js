@@ -23,6 +23,8 @@ export default function Room({ params }) {
   const [remoteQr, setRemoteQr] = useState('');
   const [canListen, setCanListen] = useState(false);
   const [listening, setListening] = useState(false);
+  const [autoFade, setAutoFade] = useState(true);
+  const [audio, setAudio] = useState({ volume: 100, muted: false });
   const wakeLock = useWakeLock(false);
   const controls = useRef(null);
   const lastSeq = useRef(null);
@@ -72,6 +74,7 @@ export default function Room({ params }) {
     }
     setRemoteToken(localStorage.getItem(`remote:${code}`));
     setCanListen(Boolean(window.SpeechRecognition || window.webkitSpeechRecognition));
+    setAutoFade(localStorage.getItem('autoFade') !== '0');
     try { setFavorites(JSON.parse(localStorage.getItem('favorites')) ?? []); } catch {}
     QRCode.toDataURL(window.location.href, { margin: 1 }).then(setQr);
     refresh();
@@ -151,6 +154,12 @@ export default function Room({ params }) {
     window.scrollTo(0, 0);
   }
 
+  function toggleAutoFade() {
+    const next = !autoFade;
+    setAutoFade(next);
+    localStorage.setItem('autoFade', next ? '1' : '0');
+  }
+
   const { voters = [], settings, history = [] } = state;
   const voted = voters.includes(userId.current);
   const setting = (key, value) => send({ action: 'settings', hostToken: admin, ...settings, [key]: Number(value) });
@@ -222,7 +231,15 @@ export default function Room({ params }) {
       <section className="left panel">
         {hostToken && (
           <div className="stage">
-            <Player videoId={state.playing?.video_id} itemId={state.playing?.id} onEnd={next} controls={controls} status={status} />
+            <Player
+              videoId={state.playing?.video_id}
+              itemId={state.playing?.id}
+              onEnd={next}
+              controls={controls}
+              status={status}
+              autoFade={autoFade}
+              onAudioChange={setAudio}
+            />
             {!state.playing && <Idle text="สแกน QR แล้วส่งเพลงแรกได้เลย" />}
           </div>
         )}
@@ -236,6 +253,14 @@ export default function Room({ params }) {
             <button onClick={() => control('restart')}>⏮ เริ่มใหม่</button>
             <button onClick={() => control('stop')}>⏹ หยุด</button>
             <button onClick={next}>⏭ ข้าม</button>
+            <button className="ghost" onClick={() => control('vol-down')}>🔉 เสียง-</button>
+            <button className="ghost" onClick={() => control('vol-up')}>🔊 เสียง+{hostToken ? ` (${audio.muted ? 'ปิด' : `${audio.volume}%`})` : ''}</button>
+            <button className="ghost" onClick={() => control('mute')}>{hostToken && audio.muted ? '🔈 เปิดเสียง' : '🔇 ปิดเสียง'}</button>
+            {hostToken && (
+              <button className={autoFade ? '' : 'ghost'} onClick={toggleAutoFade}>
+                {autoFade ? '🌊 Auto-Fade: เปิด' : '🌊 Auto-Fade: ปิด'}
+              </button>
+            )}
             {hostToken && <button onClick={toggleTv}>{tv ? '✕ ออกจากโหมดทีวี' : '📺 โหมดทีวี'}</button>}
             {hostToken && <button onClick={() => window.open(`/room/${code}/display`, 'display', 'width=960,height=600')}>🖥️ จอที่ 2</button>}
             {hostToken && wakeLock.supported && (

@@ -1,4 +1,5 @@
 import { db, check } from '../../../../lib/db.js';
+import { REMOTE_COMMANDS } from '../../../../lib/audio.js';
 import { fairOrder, parseVideoId } from '../../../../lib/queue.js';
 
 const fail = (error, status = 400) => Response.json({ error }, { status });
@@ -111,7 +112,7 @@ export async function POST(req, { params }) {
   }
 
   if (body.action === 'control') {
-    if (!['play', 'pause', 'restart', 'stop'].includes(body.command)) return fail('ไม่รู้จักคำสั่ง');
+    if (!REMOTE_COMMANDS.includes(body.command)) return fail('ไม่รู้จักคำสั่ง');
     check(await db().from('rooms').update({
       command: body.command,
       command_seq: state.room.command_seq + 1,
