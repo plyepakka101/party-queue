@@ -9,3 +9,6 @@ create table if not exists skip_votes (
   primary key (item_id, user_id)
 );
 alter table skip_votes enable row level security;
+
+-- the server (service role) needs table privileges; anon and authenticated get none
+grant select, insert, update, delete on rooms, queue_items, skip_votes to service_role;

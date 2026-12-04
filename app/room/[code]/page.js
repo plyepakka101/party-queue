@@ -2,6 +2,7 @@
 import { use, useCallback, useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import Player from './Player.js';
+import Idle from '../../Idle.js';
 import { parseVideoId } from '../../../lib/queue.js';
 
 export default function Room({ params }) {
@@ -168,11 +169,19 @@ export default function Room({ params }) {
 
   return (
     <main className={[hostToken && 'host', tv && 'tv'].filter(Boolean).join(' ')}>
-      <h1>ห้อง {code}{remoteToken && !hostToken && ' · รีโมต'}</h1>
+      <header className="bar">
+        <a className="brand" href="/"><img src="/icon-192.png" alt="" />Party Queue</a>
+        <span className="chip">ห้อง <b>{code}</b></span>
+        {remoteToken && !hostToken && <span className="chip">📱 รีโมต</span>}
+        <span className="chip">🎵 รอคิว {state.queue.length}</span>
+      </header>
 
-      <section className="left">
+      <section className="left panel">
         {hostToken && (
-          <Player videoId={state.playing?.video_id} itemId={state.playing?.id} onEnd={next} controls={controls} />
+          <div className="stage">
+            <Player videoId={state.playing?.video_id} itemId={state.playing?.id} onEnd={next} controls={controls} />
+            {!state.playing && <Idle text="สแกน QR แล้วส่งเพลงแรกได้เลย" />}
+          </div>
         )}
 
         <p>กำลังเล่น: {state.playing ? `${state.playing.title} (${state.playing.nickname})` : '—'}</p>
@@ -226,7 +235,7 @@ export default function Room({ params }) {
         )}
       </section>
 
-      <section className="right">
+      <section className="right panel">
         <input
           value={nickname}
           maxLength={30}

@@ -30,3 +30,6 @@ create table skip_votes (
 alter table rooms enable row level security;
 alter table queue_items enable row level security;
 alter table skip_votes enable row level security;
+
+-- the server (service role) needs table privileges; anon and authenticated get none
+grant select, insert, update, delete on rooms, queue_items, skip_votes to service_role;
