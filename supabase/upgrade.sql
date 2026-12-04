@@ -3,6 +3,10 @@ alter table rooms add column if not exists max_per_user int not null default 3;
 alter table rooms add column if not exists skip_votes int not null default 2;
 alter table rooms add column if not exists command text;
 alter table rooms add column if not exists command_seq int not null default 0;
+alter table rooms add column if not exists sync_item bigint;
+alter table rooms add column if not exists sync_pos real;
+alter table rooms add column if not exists sync_playing boolean;
+alter table rooms add column if not exists sync_at timestamptz;
 create table if not exists skip_votes (
   item_id bigint not null references queue_items(id) on delete cascade,
   user_id text not null,

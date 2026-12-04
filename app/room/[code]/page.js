@@ -24,6 +24,7 @@ export default function Room({ params }) {
   const [listening, setListening] = useState(false);
   const controls = useRef(null);
   const lastSeq = useRef(null);
+  const status = useRef(null);
   // hostToken: this screen plays the music. remoteToken: the owner's phone.
   const admin = hostToken || remoteToken;
   const userId = useRef('');
@@ -94,6 +95,21 @@ export default function Room({ params }) {
     if (lastSeq.current !== null && seq !== lastSeq.current) run(name);
     lastSeq.current = seq;
   }, [hostToken, state.control?.seq]);
+
+  // host: report the position so the second screen can follow
+  useEffect(() => {
+    if (!hostToken) return;
+    const timer = setInterval(() => {
+      const now = status.current?.();
+      if (!now || !current.current) return;
+      fetch(`/api/rooms/${code}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'sync', hostToken, currentId: current.current, ...now }),
+      }).catch(() => {});
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [code, hostToken]);
 
   function showRemoteQr() {
     if (remoteQr) return setRemoteQr('');
@@ -179,7 +195,7 @@ export default function Room({ params }) {
       <section className="left panel">
         {hostToken && (
           <div className="stage">
-            <Player videoId={state.playing?.video_id} itemId={state.playing?.id} onEnd={next} controls={controls} />
+            <Player videoId={state.playing?.video_id} itemId={state.playing?.id} onEnd={next} controls={controls} status={status} />
             {!state.playing && <Idle text="สแกน QR แล้วส่งเพลงแรกได้เลย" />}
           </div>
         )}
@@ -194,6 +210,7 @@ export default function Room({ params }) {
             <button onClick={() => control('stop')}>⏹ หยุด</button>
             <button onClick={next}>⏭ ข้าม</button>
             {hostToken && <button onClick={toggleTv}>{tv ? '✕ ออกจากโหมดทีวี' : '📺 โหมดทีวี'}</button>}
+            {hostToken && <button onClick={() => window.open(`/room/${code}/display`, 'display', 'width=960,height=600')}>🖥️ จอที่ 2</button>}
           </div>
         )}
 

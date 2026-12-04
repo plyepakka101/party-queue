@@ -22,7 +22,11 @@ export async function GET(_req, { params }) {
   const { playing, queue, voters, room } = state;
   const settings = { maxPerUser: room.max_per_user, skipVotes: room.skip_votes };
   const control = { seq: room.command_seq, name: room.command };
-  return Response.json({ playing, queue, voters, settings, control });
+  // age is measured with the server clock, so the screens' clocks do not matter
+  const sync = playing && room.sync_item === playing.id
+    ? { position: room.sync_pos, playing: room.sync_playing, age: (Date.now() - Date.parse(room.sync_at)) / 1000 }
+    : null;
+  return Response.json({ playing, queue, voters, settings, control, sync });
 }
 
 export async function POST(req, { params }) {
@@ -78,6 +82,18 @@ export async function POST(req, { params }) {
     if ((state.playing?.id ?? null) !== (body.currentId ?? null)) return Response.json({ ok: true });
     if (state.playing) check(await db().from('queue_items').update({ status: 'done' }).eq('id', state.playing.id));
     if (state.queue[0]) check(await db().from('queue_items').update({ status: 'playing' }).eq('id', state.queue[0].id));
+    return Response.json({ ok: true });
+  }
+
+  if (body.action === 'sync') {
+    const position = Number(body.position);
+    if (!state.playing || state.playing.id !== body.currentId || !(position >= 0)) return Response.json({ ok: true });
+    check(await db().from('rooms').update({
+      sync_item: state.playing.id,
+      sync_pos: position,
+      sync_playing: Boolean(body.playing),
+      sync_at: new Date().toISOString(),
+    }).eq('code', code));
     return Response.json({ ok: true });
   }
 

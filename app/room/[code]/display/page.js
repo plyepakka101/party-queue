@@ -1,0 +1,80 @@
+'use client';
+import { use, useEffect, useRef, useState } from 'react';
+import Idle from '../../../Idle.js';
+import { seekTarget } from '../../../../lib/sync.js';
+
+// Second screen: same video as the main screen, always muted.
+export default function Display({ params }) {
+  const code = use(params).code.toUpperCase();
+  const box = useRef(null);
+  const player = useRef(null);
+  const loaded = useRef(null);
+  const [ready, setReady] = useState(false);
+  const [state, setState] = useState({ playing: null, queue: [] });
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const create = () => {
+      const el = document.createElement('div');
+      box.current.appendChild(el);
+      player.current = new window.YT.Player(el, {
+        playerVars: { playsinline: 1, controls: 0, mute: 1 },
+        events: { onReady: () => { player.current.mute(); setReady(true); } },
+      });
+    };
+    if (window.YT?.Player) create();
+    else {
+      window.onYouTubeIframeAPIReady = create;
+      const script = document.createElement('script');
+      script.src = 'https://www.youtube.com/iframe_api';
+      document.body.appendChild(script);
+    }
+    return () => player.current?.destroy?.();
+  }, []);
+
+  useEffect(() => {
+    const refresh = async () => {
+      const res = await fetch(`/api/rooms/${code}`, { cache: 'no-store' }).catch(() => null);
+      const data = await res?.json().catch(() => null);
+      if (res?.ok && data) setState({ ...data, fetchedAt: Date.now() });
+      setError(res?.ok ? '' : data?.error ?? 'เชื่อมต่อไม่ได้');
+    };
+    refresh();
+    const timer = setInterval(refresh, 1500);
+    return () => clearInterval(timer);
+  }, [code]);
+
+  useEffect(() => {
+    if (!ready) return;
+    const p = player.current;
+    const { playing, sync, fetchedAt } = state;
+    if (!playing) {
+      if (loaded.current) p.stopVideo();
+      loaded.current = null;
+      return;
+    }
+    const since = (Date.now() - fetchedAt) / 1000;
+    if (loaded.current !== playing.id) {
+      loaded.current = playing.id;
+      p.loadVideoById(playing.video_id, seekTarget(sync, since, 0, 0) ?? 0);
+      return;
+    }
+    if (!sync) return;
+    const target = seekTarget(sync, since, p.getCurrentTime());
+    if (target !== null) p.seekTo(target, true);
+    const isPlaying = p.getPlayerState() === 1;
+    if (sync.playing && !isPlaying) p.playVideo();
+    if (!sync.playing && isPlaying) p.pauseVideo();
+  }, [ready, state]);
+
+  return (
+    <div className="display" onDoubleClick={() => document.documentElement.requestFullscreen?.().catch(() => {})}>
+      <div className="player" ref={box} />
+      {!state.playing && <Idle text={error || `ห้อง ${code} · รอเพลง`} />}
+      <div className="caption">
+        <span>{state.playing ? `♪ ${state.playing.title} (${state.playing.nickname})` : `ห้อง ${code}`}</span>
+        <span>{state.queue[0] ? `ถัดไป: ${state.queue[0].title} (${state.queue[0].nickname})` : 'ดับเบิลคลิกแถบนี้เพื่อเต็มจอ'}</span>
+      </div>
+    </div>
+  );
+}

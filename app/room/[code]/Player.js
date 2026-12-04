@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 
-export default function Player({ videoId, itemId, onEnd, controls }) {
+export default function Player({ videoId, itemId, onEnd, controls, status }) {
   const box = useRef(null);
   const player = useRef(null);
   const end = useRef(onEnd);
@@ -48,6 +48,15 @@ export default function Player({ videoId, itemId, onEnd, controls }) {
       if (command === 'stop') { p.pauseVideo(); p.seekTo(0, true); }
     };
   }, [ready, controls]);
+
+  // current position, reported to the second screen
+  useEffect(() => {
+    status.current = () => {
+      const p = player.current;
+      if (!ready || !p?.getCurrentTime) return null;
+      return { position: p.getCurrentTime(), playing: p.getPlayerState() === 1 };
+    };
+  }, [ready, status]);
 
   return <div className="player" ref={box} />;
 }
