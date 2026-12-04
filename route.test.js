@@ -1,0 +1,73 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+
+const fake = `
+const t = globalThis.tables = { rooms: [], queue_items: [], skip_votes: [] };
+let id = 0;
+export const check = (r) => r.data;
+export const db = () => ({ from(name) {
+  const filters = []; let op = 'select', value, single = false;
+  const q = {
+    select: () => q,
+    eq: (k, v) => (filters.push((r) => r[k] === v), q),
+    neq: (k, v) => (filters.push((r) => r[k] !== v), q),
+    maybeSingle: () => (single = true, q),
+    insert: (v) => (op = 'insert', value = v, q),
+    update: (v) => (op = 'update', value = v, q),
+    upsert: (v) => (op = 'upsert', value = v, q),
+    then(done) {
+      let rows = t[name].filter((r) => filters.every((f) => f(r)));
+      if (op === 'insert') t[name].push({ id: ++id, status: 'queued', ...value });
+      if (op === 'update') rows.forEach((r) => Object.assign(r, value));
+      if (op === 'upsert' && !t[name].some((r) => r.item_id === value.item_id && r.user_id === value.user_id)) t[name].push(value);
+      done({ data: single ? rows[0] ?? null : rows.map((r) => ({ ...r })) });
+    },
+  };
+  return q;
+} });`;
+
+registerHooks({
+  load: (url, context, next) =>
+    url.endsWith('/lib/db.js') ? { format: 'module', source: fake, shortCircuit: true } : next(url, context),
+});
+const { GET, POST } = await import('./app/api/rooms/[code]/route.js');
+
+const params = Promise.resolve({ code: 'ABCDE' });
+const post = (body) => POST({ json: async () => body }, { params });
+const get = async () => (await GET(null, { params })).json();
+const add = (userId) => post({ action: 'add', videoId: 'abcdefghijk', title: 'T', userId });
+
+test('per-user limit and vote skip', async () => {
+  globalThis.tables.rooms.push({ code: 'ABCDE', host_token: 'h', max_per_user: 2, skip_votes: 2 });
+  assert.equal((await add('a')).status, 200);
+  assert.equal((await add('a')).status, 200);
+  assert.equal((await add('a')).status, 400);
+  assert.equal((await add('b')).status, 200);
+
+  await post({ action: 'next', hostToken: 'h', currentId: null });
+  const first = (await get()).playing;
+  assert.equal((await add('a')).status, 200); // the playing song does not count
+
+  const vote = (userId, currentId = first.id) => post({ action: 'vote', userId, currentId });
+  await vote('b');
+  await vote('b');
+  assert.equal((await get()).voters.length, 1); // one vote per person
+  await vote('c', 999);
+  assert.equal((await get()).voters.length, 1); // stale vote ignored
+  await vote('c');
+  assert.equal((await get()).playing, null);
+
+  assert.equal((await post({ action: 'settings', maxPerUser: 0, skipVotes: 5 })).status, 403);
+  await post({ action: 'settings', hostToken: 'h', maxPerUser: 99, skipVotes: 0 });
+  assert.deepEqual((await get()).settings, { maxPerUser: 10, skipVotes: 1 });
+});
+
+test('remote control needs the owner token and counts each command', async () => {
+  Object.assign(globalThis.tables.rooms[0], { command: null, command_seq: 0 });
+  assert.equal((await post({ action: 'control', command: 'pause' })).status, 403);
+  assert.equal((await post({ action: 'control', command: 'boom', hostToken: 'h' })).status, 400);
+  await post({ action: 'control', command: 'pause', hostToken: 'h' });
+  await post({ action: 'control', command: 'pause', hostToken: 'h' });
+  assert.deepEqual((await get()).control, { seq: 2, name: 'pause' });
+});

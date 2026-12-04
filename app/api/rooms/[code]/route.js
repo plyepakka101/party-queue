@@ -1,0 +1,108 @@
+import { db, check } from '../../../../lib/db.js';
+import { fairOrder, parseVideoId } from '../../../../lib/queue.js';
+
+const fail = (error, status = 400) => Response.json({ error }, { status });
+
+async function load(code) {
+  const room = check(await db().from('rooms').select().eq('code', code).maybeSingle());
+  if (!room) return null;
+  const items = check(await db().from('queue_items').select().eq('room_code', code).neq('status', 'done'));
+  const playing = items.find((i) => i.status === 'playing') ?? null;
+  const queue = fairOrder(items.filter((i) => i.status === 'queued'), playing?.user_id);
+  const voters = playing
+    ? check(await db().from('skip_votes').select('user_id').eq('item_id', playing.id)).map((v) => v.user_id)
+    : [];
+  return { room, playing, queue, voters };
+}
+
+export async function GET(_req, { params }) {
+  const { code } = await params;
+  const state = await load(code.toUpperCase());
+  if (!state) return fail('ไม่พบห้องนี้', 404);
+  const { playing, queue, voters, room } = state;
+  const settings = { maxPerUser: room.max_per_user, skipVotes: room.skip_votes };
+  const control = { seq: room.command_seq, name: room.command };
+  return Response.json({ playing, queue, voters, settings, control });
+}
+
+export async function POST(req, { params }) {
+  const code = (await params).code.toUpperCase();
+  const body = await req.json();
+  const state = await load(code);
+  if (!state) return fail('ไม่พบห้องนี้', 404);
+
+  if (body.action === 'add') {
+    const videoId = parseVideoId(`https://youtu.be/${body.videoId}`);
+    if (!videoId) return fail('ลิงก์ไม่ถูกต้อง');
+    if (state.queue.length >= 100) return fail('คิวเต็มแล้ว');
+    const userId = String(body.userId ?? '').slice(0, 64);
+    if (!userId) return fail('ไม่พบผู้ใช้ ลองรีเฟรชหน้า');
+    const max = state.room.max_per_user;
+    if (max && state.queue.filter((i) => i.user_id === userId).length >= max) {
+      return fail(`รอคิวได้คนละ ${max} เพลง รอให้เพลงของคุณเล่นก่อน`);
+    }
+    let title = String(body.title ?? '');
+    if (!title) {
+      const res = await fetch(`https://www.youtube.com/oembed?format=json&url=https://youtu.be/${videoId}`);
+      if (!res.ok) return fail('วิดีโอนี้เปิดไม่ได้');
+      title = (await res.json()).title;
+    }
+    check(await db().from('queue_items').insert({
+      room_code: code,
+      video_id: videoId,
+      title: title.slice(0, 200),
+      user_id: userId,
+      nickname: String(body.nickname || 'เพื่อน').slice(0, 30),
+    }));
+    return Response.json({ ok: true });
+  }
+
+  if (body.action === 'vote') {
+    const userId = String(body.userId ?? '').slice(0, 64);
+    // the vote counts only for the song the voter was looking at
+    if (!userId || !state.playing || state.playing.id !== body.currentId) return Response.json({ ok: true });
+    const itemId = state.playing.id;
+    check(await db().from('skip_votes').upsert({ item_id: itemId, user_id: userId }, { onConflict: 'item_id,user_id' }));
+    const votes = check(await db().from('skip_votes').select('user_id').eq('item_id', itemId));
+    // the host screen starts the next song when nothing is playing
+    if (votes.length >= state.room.skip_votes) {
+      check(await db().from('queue_items').update({ status: 'done' }).eq('id', itemId));
+    }
+    return Response.json({ ok: true });
+  }
+
+  if (body.hostToken !== state.room.host_token) return fail('เฉพาะเจ้าของห้อง', 403);
+
+  if (body.action === 'next') {
+    // currentId prevents a double request from skipping two songs
+    if ((state.playing?.id ?? null) !== (body.currentId ?? null)) return Response.json({ ok: true });
+    if (state.playing) check(await db().from('queue_items').update({ status: 'done' }).eq('id', state.playing.id));
+    if (state.queue[0]) check(await db().from('queue_items').update({ status: 'playing' }).eq('id', state.queue[0].id));
+    return Response.json({ ok: true });
+  }
+
+  if (body.action === 'control') {
+    if (!['play', 'pause', 'restart', 'stop'].includes(body.command)) return fail('ไม่รู้จักคำสั่ง');
+    check(await db().from('rooms').update({
+      command: body.command,
+      command_seq: state.room.command_seq + 1,
+    }).eq('code', code));
+    return Response.json({ ok: true });
+  }
+
+  if (body.action === 'settings') {
+    const clamp = (v, min, max) => Math.min(max, Math.max(min, Math.trunc(Number(v)) || min));
+    check(await db().from('rooms').update({
+      max_per_user: clamp(body.maxPerUser, 0, 10),
+      skip_votes: clamp(body.skipVotes, 1, 20),
+    }).eq('code', code));
+    return Response.json({ ok: true });
+  }
+
+  if (body.action === 'remove') {
+    check(await db().from('queue_items').delete().eq('id', body.id).eq('room_code', code));
+    return Response.json({ ok: true });
+  }
+
+  return fail('ไม่รู้จักคำสั่ง');
+}

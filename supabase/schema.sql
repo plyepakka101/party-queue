@@ -1,0 +1,32 @@
+create table rooms (
+  code text primary key,
+  host_token uuid not null default gen_random_uuid(),
+  max_per_user int not null default 3,  -- 0 = unlimited
+  skip_votes int not null default 2,
+  command text,                         -- last remote control command
+  command_seq int not null default 0,
+  created_at timestamptz not null default now()
+);
+
+create table queue_items (
+  id bigint generated always as identity primary key,
+  room_code text not null references rooms(code) on delete cascade,
+  video_id text not null,
+  title text not null,
+  user_id text not null,
+  nickname text not null,
+  status text not null default 'queued' check (status in ('queued','playing','done')),
+  created_at timestamptz not null default now()
+);
+create index on queue_items (room_code, status);
+
+create table skip_votes (
+  item_id bigint not null references queue_items(id) on delete cascade,
+  user_id text not null,
+  primary key (item_id, user_id)
+);
+
+-- RLS on with no policies: only the server (service role key) can access
+alter table rooms enable row level security;
+alter table queue_items enable row level security;
+alter table skip_votes enable row level security;

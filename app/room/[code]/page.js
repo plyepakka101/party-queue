@@ -1,0 +1,280 @@
+'use client';
+import { use, useCallback, useEffect, useRef, useState } from 'react';
+import QRCode from 'qrcode';
+import Player from './Player.js';
+import { parseVideoId } from '../../../lib/queue.js';
+
+export default function Room({ params }) {
+  const code = use(params).code.toUpperCase();
+  const [state, setState] = useState({ playing: null, queue: [] });
+  const [hostToken, setHostToken] = useState(null);
+  const [started, setStarted] = useState(false);
+  const [nickname, setNickname] = useState('');
+  const [text, setText] = useState('');
+  const [results, setResults] = useState([]);
+  const [message, setMessage] = useState('');
+  const [qr, setQr] = useState('');
+  const [karaoke, setKaraoke] = useState(false);
+  const [favorites, setFavorites] = useState([]);
+  const [tv, setTv] = useState(false);
+  const [remoteToken, setRemoteToken] = useState(null);
+  const [remoteQr, setRemoteQr] = useState('');
+  const [canListen, setCanListen] = useState(false);
+  const [listening, setListening] = useState(false);
+  const controls = useRef(null);
+  const lastSeq = useRef(null);
+  // hostToken: this screen plays the music. remoteToken: the owner's phone.
+  const admin = hostToken || remoteToken;
+  const userId = useRef('');
+  const current = useRef(null);
+  current.current = state.playing?.id ?? null;
+
+  const refresh = useCallback(async () => {
+    const res = await fetch(`/api/rooms/${code}`, { cache: 'no-store' });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) setState(data);
+    else setMessage(data.error ?? 'เชื่อมต่อไม่ได้');
+  }, [code]);
+
+  const send = useCallback(async (body) => {
+    const res = await fetch(`/api/rooms/${code}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) setMessage(data.error ?? 'ทำรายการไม่สำเร็จ');
+    await refresh();
+    return res.ok;
+  }, [code, refresh]);
+
+  const next = useCallback(
+    () => send({ action: 'next', hostToken: admin, currentId: current.current }),
+    [send, admin],
+  );
+
+  useEffect(() => {
+    userId.current = localStorage.getItem('userId') || Math.random().toString(36).slice(2);
+    localStorage.setItem('userId', userId.current);
+    setNickname(localStorage.getItem('nickname') || '');
+    setHostToken(localStorage.getItem(`host:${code}`));
+    // a remote link carries the owner token after "#", which is never sent to the server
+    const fromLink = new URLSearchParams(window.location.hash.slice(1)).get('remote');
+    if (fromLink) {
+      localStorage.setItem(`remote:${code}`, fromLink);
+      history.replaceState(null, '', window.location.pathname);
+    }
+    setRemoteToken(localStorage.getItem(`remote:${code}`));
+    setCanListen(Boolean(window.SpeechRecognition || window.webkitSpeechRecognition));
+    try { setFavorites(JSON.parse(localStorage.getItem('favorites')) ?? []); } catch {}
+    QRCode.toDataURL(window.location.href, { margin: 1 }).then(setQr);
+    refresh();
+    // the player screen checks more often so the remote feels responsive
+    const timer = setInterval(refresh, localStorage.getItem(`host:${code}`) ? 1500 : 3000);
+    return () => clearInterval(timer);
+  }, [code, refresh]);
+
+  // host: start the next song when nothing is playing
+  useEffect(() => {
+    if (started && !state.playing && state.queue.length) next();
+  }, [started, state, next]);
+
+  function run(command) {
+    if (command === 'play') setStarted(true);
+    controls.current?.(command);
+  }
+  const control = (command) =>
+    hostToken ? run(command) : send({ action: 'control', command, hostToken: remoteToken });
+
+  // host: apply a new command from the phone remote (ignore the one from before this page opened)
+  useEffect(() => {
+    if (!hostToken || !state.control) return;
+    const { seq, name } = state.control;
+    if (lastSeq.current !== null && seq !== lastSeq.current) run(name);
+    lastSeq.current = seq;
+  }, [hostToken, state.control?.seq]);
+
+  function showRemoteQr() {
+    if (remoteQr) return setRemoteQr('');
+    const link = `${window.location.origin}/room/${code}#remote=${hostToken}`;
+    QRCode.toDataURL(link, { margin: 1 }).then(setRemoteQr);
+  }
+
+  async function add(videoId, title) {
+    setMessage('');
+    if (await send({ action: 'add', videoId, title, userId: userId.current, nickname })) {
+      setText('');
+      setResults([]);
+      setMessage('เพิ่มเข้าคิวแล้ว');
+    }
+  }
+
+  // favorites are kept on this device only, no account needed
+  function toggleFavorite(videoId, title) {
+    const list = favorites.some((f) => f.videoId === videoId)
+      ? favorites.filter((f) => f.videoId !== videoId)
+      : [...favorites, { videoId, title }];
+    setFavorites(list);
+    localStorage.setItem('favorites', JSON.stringify(list));
+  }
+  const star = (videoId, title) => (
+    <button type="button" aria-label="เพลงโปรด" onClick={() => toggleFavorite(videoId, title)}>
+      {favorites.some((f) => f.videoId === videoId) ? '★' : '☆'}
+    </button>
+  );
+
+  function toggleTv() {
+    if (!tv) document.documentElement.requestFullscreen?.().catch(() => {});
+    else if (document.fullscreenElement) document.exitFullscreen();
+    setTv(!tv);
+    window.scrollTo(0, 0);
+  }
+
+  const { voters = [], settings } = state;
+  const voted = voters.includes(userId.current);
+  const setting = (key, value) => send({ action: 'settings', hostToken: admin, ...settings, [key]: Number(value) });
+
+  async function search(query) {
+    setMessage('');
+    const videoId = parseVideoId(query);
+    if (videoId) return add(videoId);
+    if (!query.trim()) return;
+    const res = await fetch(`/api/search?q=${encodeURIComponent(karaoke ? `${query} คาราโอเกะ` : query)}`);
+    const data = await res.json().catch(() => ({}));
+    setResults(data.results ?? []);
+    setMessage(data.error ?? '');
+  }
+
+  function submit(e) {
+    e.preventDefault();
+    search(text);
+  }
+
+  function listen() {
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const recognition = new Recognition();
+    recognition.lang = 'th-TH';
+    recognition.onresult = (e) => {
+      const heard = e.results[0][0].transcript;
+      setText(heard);
+      search(heard);
+    };
+    recognition.onerror = () => setMessage('ฟังเสียงไม่ได้ ตรวจสิทธิ์ไมโครโฟน หรือพิมพ์แทน');
+    recognition.onend = () => setListening(false);
+    setListening(true);
+    setMessage('');
+    recognition.start();
+  }
+
+  return (
+    <main className={[hostToken && 'host', tv && 'tv'].filter(Boolean).join(' ')}>
+      <h1>ห้อง {code}{remoteToken && !hostToken && ' · รีโมต'}</h1>
+
+      <section className="left">
+        {hostToken && (
+          <Player videoId={state.playing?.video_id} itemId={state.playing?.id} onEnd={next} controls={controls} />
+        )}
+
+        <p>กำลังเล่น: {state.playing ? `${state.playing.title} (${state.playing.nickname})` : '—'}</p>
+
+        {admin && (
+          <div className="row wrap">
+            <button onClick={() => control('play')}>▶ {hostToken && !started ? 'แตะเพื่อเริ่มเล่น' : 'เล่น'}</button>
+            <button onClick={() => control('pause')}>⏸ พัก</button>
+            <button onClick={() => control('restart')}>⏮ เริ่มใหม่</button>
+            <button onClick={() => control('stop')}>⏹ หยุด</button>
+            <button onClick={next}>⏭ ข้าม</button>
+            {hostToken && <button onClick={toggleTv}>{tv ? '✕ ออกจากโหมดทีวี' : '📺 โหมดทีวี'}</button>}
+          </div>
+        )}
+
+        {state.playing && settings && (
+          <button disabled={voted} onClick={() => send({ action: 'vote', userId: userId.current, currentId: state.playing.id })}>
+            {voted ? 'โหวตแล้ว' : '🙅 โหวตข้ามเพลง'} ({voters.length}/{settings.skipVotes})
+          </button>
+        )}
+
+        {admin && settings && (
+          <details>
+            <summary>⚙️ ตั้งค่าห้อง</summary>
+            <label className="row">
+              <span>เพลงที่รอคิวได้ต่อคน</span>
+              <select value={settings.maxPerUser} onChange={(e) => setting('maxPerUser', e.target.value)}>
+                {[1, 2, 3, 5, 10, 0].map((n) => <option key={n} value={n}>{n || 'ไม่จำกัด'}</option>)}
+              </select>
+            </label>
+            <label className="row">
+              <span>จำนวนโหวตเพื่อข้ามเพลง</span>
+              <select value={settings.skipVotes} onChange={(e) => setting('skipVotes', e.target.value)}>
+                {[1, 2, 3, 4, 5, 8, 10].map((n) => <option key={n} value={n}>{n}</option>)}
+              </select>
+            </label>
+          </details>
+        )}
+
+        {hostToken && (
+          <div className="invite">
+            {qr && <img className="qr" src={qr} alt={`QR เข้าห้อง ${code}`} />}
+            <button onClick={showRemoteQr}>{remoteQr ? 'ซ่อน QR รีโมต' : '📱 QR รีโมตเจ้าของห้อง'}</button>
+            {remoteQr && (
+              <>
+                <img className="qr" src={remoteQr} alt="QR รีโมตเจ้าของห้อง" />
+                <p><small>ใครสแกน QR นี้จะควบคุมห้องได้ สแกนเสร็จแล้วกดซ่อน</small></p>
+              </>
+            )}
+          </div>
+        )}
+      </section>
+
+      <section className="right">
+        <input
+          value={nickname}
+          maxLength={30}
+          placeholder="ชื่อเล่นของคุณ"
+          onChange={(e) => { setNickname(e.target.value); localStorage.setItem('nickname', e.target.value); }}
+        />
+        <form className="row" onSubmit={submit}>
+          <input value={text} onChange={(e) => setText(e.target.value)} placeholder="ชื่อเพลง หรือวางลิงก์ YouTube" />
+          {canListen && (
+            <button type="button" aria-label="ค้นด้วยเสียง" disabled={listening} onClick={listen}>
+              {listening ? 'กำลังฟัง…' : '🎙️'}
+            </button>
+          )}
+          <button>ส่ง</button>
+        </form>
+        <label><input type="checkbox" checked={karaoke} onChange={(e) => setKaraoke(e.target.checked)} /> 🎤 ค้นแบบคาราโอเกะ</label>
+        <p>{message}</p>
+
+        {results.map((r) => (
+          <div className="row" key={r.videoId}>
+            <span>{r.title}</span>
+            {star(r.videoId, r.title)}
+            <button onClick={() => add(r.videoId, r.title)}>เพิ่ม</button>
+          </div>
+        ))}
+
+        <h2>คิว ({state.queue.length})</h2>
+        {state.queue.map((item, i) => (
+          <div className="row queued" key={item.id}>
+            <span>{i + 1}. {item.title} <small>{item.nickname}</small></span>
+            {star(item.video_id, item.title)}
+            {admin && <button onClick={() => send({ action: 'remove', id: item.id, hostToken: admin })}>ลบ</button>}
+          </div>
+        ))}
+        {favorites.length > 0 && (
+          <details>
+            <summary>★ เพลงโปรด ({favorites.length})</summary>
+            {favorites.map((f) => (
+              <div className="row" key={f.videoId}>
+                <span>{f.title}</span>
+                {star(f.videoId, f.title)}
+                <button onClick={() => add(f.videoId, f.title)}>เพิ่ม</button>
+              </div>
+            ))}
+          </details>
+        )}
+      </section>
+      <p><small>▶ Powered by YouTube</small></p>
+    </main>
+  );
+}

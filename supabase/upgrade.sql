@@ -1,0 +1,11 @@
+-- only for a database created with the earlier schema.sql
+alter table rooms add column if not exists max_per_user int not null default 3;
+alter table rooms add column if not exists skip_votes int not null default 2;
+alter table rooms add column if not exists command text;
+alter table rooms add column if not exists command_seq int not null default 0;
+create table if not exists skip_votes (
+  item_id bigint not null references queue_items(id) on delete cascade,
+  user_id text not null,
+  primary key (item_id, user_id)
+);
+alter table skip_votes enable row level security;
