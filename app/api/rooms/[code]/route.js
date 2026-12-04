@@ -6,27 +6,31 @@ const fail = (error, status = 400) => Response.json({ error }, { status });
 async function load(code) {
   const room = check(await db().from('rooms').select().eq('code', code).maybeSingle());
   if (!room) return null;
-  const items = check(await db().from('queue_items').select().eq('room_code', code).neq('status', 'done'));
+  const items = check(await db().from('queue_items').select().eq('room_code', code));
   const playing = items.find((i) => i.status === 'playing') ?? null;
   const queue = fairOrder(items.filter((i) => i.status === 'queued'), playing?.user_id);
+  const history = items
+    .filter((i) => i.status === 'done')
+    .sort((a, b) => b.id - a.id)
+    .slice(0, 100);
   const voters = playing
     ? check(await db().from('skip_votes').select('user_id').eq('item_id', playing.id)).map((v) => v.user_id)
     : [];
-  return { room, playing, queue, voters };
+  return { room, playing, queue, history, voters };
 }
 
 export async function GET(_req, { params }) {
   const { code } = await params;
   const state = await load(code.toUpperCase());
   if (!state) return fail('ไม่พบห้องนี้', 404);
-  const { playing, queue, voters, room } = state;
+  const { playing, queue, history, voters, room } = state;
   const settings = { maxPerUser: room.max_per_user, skipVotes: room.skip_votes };
   const control = { seq: room.command_seq, name: room.command };
   // age is measured with the server clock, so the screens' clocks do not matter
   const sync = playing && room.sync_item === playing.id
     ? { position: room.sync_pos, playing: room.sync_playing, age: (Date.now() - Date.parse(room.sync_at)) / 1000 }
     : null;
-  return Response.json({ playing, queue, voters, settings, control, sync });
+  return Response.json({ playing, queue, history, voters, settings, control, sync });
 }
 
 export async function POST(req, { params }) {

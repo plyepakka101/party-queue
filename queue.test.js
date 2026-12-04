@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fairOrder, parseVideoId } from './lib/queue.js';
+import { fairOrder, formatHistoryText, parseVideoId } from './lib/queue.js';
 
 const q = (id, user_id) => ({ id, user_id });
 
@@ -17,4 +17,14 @@ test('parses youtube links', () => {
   }
   assert.equal(parseVideoId('https://example.com/watch?v=abcdefghijk'), null);
   assert.equal(parseVideoId('เพลงรัก'), null);
+});
+test('formats history text for copy and export', () => {
+  const text = formatHistoryText('ABCDE', [
+    { title: 'เพลงสอง', nickname: 'บี', video_id: '22222222222' },
+    { title: 'เพลงหนึ่ง', nickname: 'เอ', video_id: '11111111111' },
+  ]);
+  assert.equal(
+    text,
+    'Party Queue — ห้อง ABCDE (2 เพลง)\n1. เพลงสอง (บี) - https://youtu.be/22222222222\n2. เพลงหนึ่ง (เอ) - https://youtu.be/11111111111',
+  );
 });

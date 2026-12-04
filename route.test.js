@@ -84,3 +84,12 @@ test('only the owner can report position, and only for the current song', async 
   assert.equal(sync.position, 5);
   assert.ok(sync.age >= 0 && sync.age < 2);
 });
+
+test('returns played songs in history newest first', async () => {
+  const current = (await get()).playing;
+  await post({ action: 'next', hostToken: 'h', currentId: current?.id ?? null });
+  const { history } = await get();
+  assert.ok(history.length >= 2);
+  assert.equal(history[0].id, current.id);
+  assert.ok(history[0].id > history[1].id);
+});

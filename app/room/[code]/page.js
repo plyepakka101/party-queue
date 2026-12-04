@@ -3,11 +3,11 @@ import { use, useCallback, useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import Player from './Player.js';
 import Idle from '../../Idle.js';
-import { parseVideoId } from '../../../lib/queue.js';
+import { formatHistoryText, parseVideoId } from '../../../lib/queue.js';
 
 export default function Room({ params }) {
   const code = use(params).code.toUpperCase();
-  const [state, setState] = useState({ playing: null, queue: [] });
+  const [state, setState] = useState({ playing: null, queue: [], history: [] });
   const [hostToken, setHostToken] = useState(null);
   const [started, setStarted] = useState(false);
   const [nickname, setNickname] = useState('');
@@ -147,9 +147,29 @@ export default function Room({ params }) {
     window.scrollTo(0, 0);
   }
 
-  const { voters = [], settings } = state;
+  const { voters = [], settings, history = [] } = state;
   const voted = voters.includes(userId.current);
   const setting = (key, value) => send({ action: 'settings', hostToken: admin, ...settings, [key]: Number(value) });
+
+  async function copyHistory() {
+    const out = formatHistoryText(code, history);
+    try {
+      await navigator.clipboard.writeText(out);
+      setMessage('คัดลอกประวัติเพลงแล้ว');
+    } catch {
+      setMessage('คัดลอกไม่สำเร็จ ลองกดดาวน์โหลด .TXT แทน');
+    }
+  }
+
+  function exportHistory() {
+    const blob = new Blob([formatHistoryText(code, history)], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `party-queue-${code}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 
   async function search(query) {
     setMessage('');
@@ -295,6 +315,22 @@ export default function Room({ params }) {
                 <span>{f.title}</span>
                 {star(f.videoId, f.title)}
                 <button onClick={() => add(f.videoId, f.title)}>เพิ่ม</button>
+              </div>
+            ))}
+          </details>
+        )}
+        {history.length > 0 && (
+          <details>
+            <summary>🕘 ประวัติเพลง ({history.length})</summary>
+            <div className="row wrap">
+              <button type="button" className="ghost" onClick={copyHistory}>📋 คัดลอก</button>
+              <button type="button" className="ghost" onClick={exportHistory}>📥 .TXT</button>
+            </div>
+            {history.map((item, i) => (
+              <div className="row" key={item.id}>
+                <span>{i + 1}. {item.title} <small>{item.nickname}</small></span>
+                {star(item.video_id, item.title)}
+                <button onClick={() => add(item.video_id, item.title)}>เพิ่มอีก</button>
               </div>
             ))}
           </details>
