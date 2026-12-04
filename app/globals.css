@@ -120,3 +120,19 @@ body:has(main.tv) .app-banner { display: none; }
 .lyrics-current { font-size: clamp(1.05rem, 2.4vw, 1.65rem); font-weight: 700; color: #ffd166;
   text-shadow: 0 2px 8px rgba(0, 0, 0, 0.7); }
 .lyrics-next { font-size: clamp(0.85rem, 1.7vw, 1.15rem); color: rgba(242, 244, 248, 0.75); }
+/* mic live meter & karaoke score card */
+.mic-badge { position: absolute; top: 12px; right: 12px; display: flex; align-items: center; gap: 6px;
+  padding: 6px 10px; border-radius: 999px; background: rgba(12, 16, 22, 0.8);
+  border: 1px solid rgba(63, 208, 192, 0.45); z-index: 14; pointer-events: none; }
+.mic-bars { display: flex; align-items: flex-end; gap: 3px; height: 18px; }
+.mic-bars i { width: 4px; height: 100%; border-radius: 3px; transform-origin: bottom;
+  background: linear-gradient(#ff8a5c, #ffc45c 50%, #3fd0c0); transition: transform 100ms linear; }
+.score-card { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: min(90%, 360px); padding: 20px; border-radius: 20px; text-align: center; z-index: 20;
+  background: rgba(14, 19, 28, 0.94); border: 1px solid rgba(255, 196, 92, 0.6);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65); backdrop-filter: blur(12px); }
+.score-close { position: absolute; top: 8px; right: 8px; padding: 6px 10px; font-size: 0.85rem; }
+.score-grade { font-size: 1.4rem; font-weight: 700; color: #3fd0c0; }
+.score-num { font-size: 3.2rem; font-weight: 800; color: #ffc45c; line-height: 1.1; margin: 6px 0; }
+.score-num span { font-size: 1.2rem; color: #9aa4b5; font-weight: 500; }
+.score-label { margin: 6px 0 8px; font-size: 1.05rem; }
