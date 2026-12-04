@@ -71,3 +71,16 @@ test('remote control needs the owner token and counts each command', async () =>
   await post({ action: 'control', command: 'pause', hostToken: 'h' });
   assert.deepEqual((await get()).control, { seq: 2, name: 'pause' });
 });
+
+test('only the owner can report position, and only for the current song', async () => {
+  await add('z');
+  await post({ action: 'next', hostToken: 'h', currentId: (await get()).playing?.id ?? null });
+  const id = (await get()).playing.id;
+  assert.equal((await post({ action: 'sync', currentId: id, position: 5 })).status, 403);
+  await post({ action: 'sync', hostToken: 'h', currentId: id + 99, position: 5, playing: true });
+  assert.equal((await get()).sync, null);
+  await post({ action: 'sync', hostToken: 'h', currentId: id, position: 5, playing: true });
+  const { sync } = await get();
+  assert.equal(sync.position, 5);
+  assert.ok(sync.age >= 0 && sync.age < 2);
+});

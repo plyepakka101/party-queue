@@ -5,6 +5,10 @@ create table rooms (
   skip_votes int not null default 2,
   command text,                         -- last remote control command
   command_seq int not null default 0,
+  sync_item bigint,                     -- playback position of the main screen
+  sync_pos real,
+  sync_playing boolean,
+  sync_at timestamptz,
   created_at timestamptz not null default now()
 );
 

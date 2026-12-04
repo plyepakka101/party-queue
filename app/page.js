@@ -64,6 +64,7 @@ export default function Home() {
         <form className="row" onSubmit={(e) => { e.preventDefault(); if (code) router.push(`/room/${code}`); }}>
           <input value={code} onChange={(e) => setCode(e.target.value.trim().toUpperCase())} maxLength={5} placeholder="รหัสห้อง 5 ตัว" />
           <button>เข้าร่วม</button>
+          <button type="button" className="ghost" disabled={code.length !== 5} onClick={() => router.push(`/room/${code}/display`)}>🖥️ จอที่ 2</button>
         </form>
         <div className="tiles">
           {FEATURES.map(([icon, title, detail]) => (

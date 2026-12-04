@@ -67,3 +67,9 @@ button.big { flex: 1; font-size: 1.15rem; padding: 16px; }
   main.home { max-width: 1300px; display: grid; grid-template-columns: 3fr 2fr; gap: 0 20px; align-items: start; }
   main.home > header { grid-column: 1 / -1; }
 }
+/* second screen */
+.display { position: fixed; inset: 0; display: flex; flex-direction: column; background: #000; }
+.display .player { flex: 1; min-height: 0; aspect-ratio: auto; }
+.display .idle { bottom: 56px; }
+.caption { display: flex; justify-content: space-between; gap: 16px; padding: 0 16px; height: 56px; align-items: center; background: #0c1016; user-select: none; }
+.caption span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
