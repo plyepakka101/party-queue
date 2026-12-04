@@ -73,3 +73,12 @@ button.big { flex: 1; font-size: 1.15rem; padding: 16px; }
 .display .idle { bottom: 56px; }
 .caption { display: flex; justify-content: space-between; gap: 16px; padding: 0 16px; height: 56px; align-items: center; background: #0c1016; user-select: none; }
 .caption span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* in-app browser warning & PWA install banners */
+.app-banner { display: flex; align-items: center; gap: 10px; padding: 10px 14px; font-size: 0.9rem;
+  background: rgba(18, 24, 34, 0.95); border: 1px solid rgba(255, 179, 64, 0.35); backdrop-filter: blur(12px); z-index: 50; }
+.app-banner span { flex: 1; min-width: 0; line-height: 1.4; }
+.app-banner button { padding: 8px 12px; font-size: 0.85rem; }
+.app-banner.top { position: sticky; top: 0; border-width: 0 0 1px; }
+.app-banner.bottom { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%);
+  width: min(520px, calc(100% - 24px)); border-radius: 16px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45); }
+body:has(main.tv) .app-banner { display: none; }

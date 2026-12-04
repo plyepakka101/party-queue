@@ -1,4 +1,5 @@
 import './globals.css';
+import AppBanners from './AppBanners.js';
 
 export const metadata = {
   title: 'Party Queue',
@@ -9,7 +10,10 @@ export const viewport = { width: 'device-width', initialScale: 1, themeColor: '#
 export default function RootLayout({ children }) {
   return (
     <html lang="th">
-      <body>{children}</body>
+      <body>
+        <AppBanners />
+        {children}
+      </body>
     </html>
   );
 }
