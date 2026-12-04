@@ -1,7 +1,8 @@
 'use client';
-import { use, useEffect, useRef, useState } from 'react';
+import { use, useCallback, useEffect, useRef, useState } from 'react';
 import Idle from '../../../Idle.js';
 import { seekTarget } from '../../../../lib/sync.js';
+import { useRoomLive } from '../../../../lib/useRoomLive.js';
 import { useWakeLock } from '../../../../lib/useWakeLock.js';
 
 // Second screen: same video as the main screen, always muted.
@@ -34,17 +35,18 @@ export default function Display({ params }) {
     return () => player.current?.destroy?.();
   }, []);
 
-  useEffect(() => {
-    const refresh = async () => {
-      const res = await fetch(`/api/rooms/${code}`, { cache: 'no-store' }).catch(() => null);
-      const data = await res?.json().catch(() => null);
-      if (res?.ok && data) setState({ ...data, fetchedAt: Date.now() });
-      setError(res?.ok ? '' : data?.error ?? 'เชื่อมต่อไม่ได้');
-    };
-    refresh();
-    const timer = setInterval(refresh, 1500);
-    return () => clearInterval(timer);
+  const refresh = useCallback(async () => {
+    const res = await fetch(`/api/rooms/${code}`, { cache: 'no-store' }).catch(() => null);
+    const data = await res?.json().catch(() => null);
+    if (res?.ok && data) setState({ ...data, fetchedAt: Date.now() });
+    setError(res?.ok ? '' : data?.error ?? 'เชื่อมต่อไม่ได้');
   }, [code]);
+
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
+
+  useRoomLive(code, refresh, { fast: true });
 
   useEffect(() => {
     if (!ready) return;

@@ -6,6 +6,7 @@ import Idle from '../../Idle.js';
 import { formatDuration, formatHistoryText, parseVideoId } from '../../../lib/queue.js';
 import { QUICK_PICKS, pushRecentSearch } from '../../../lib/picks.js';
 import { mapShortcut } from '../../../lib/shortcuts.js';
+import { useRoomLive } from '../../../lib/useRoomLive.js';
 import { useWakeLock } from '../../../lib/useWakeLock.js';
 
 export default function Room({ params }) {
@@ -83,10 +84,9 @@ export default function Room({ params }) {
     try { setRecent(JSON.parse(localStorage.getItem('recentSearches')) ?? []); } catch {}
     QRCode.toDataURL(window.location.href, { margin: 1 }).then(setQr);
     refresh();
-    // the player screen checks more often so the remote feels responsive
-    const timer = setInterval(refresh, localStorage.getItem(`host:${code}`) ? 1500 : 3000);
-    return () => clearInterval(timer);
   }, [code, refresh]);
+
+  const live = useRoomLive(code, refresh, { fast: Boolean(hostToken) });
 
   // host: start the next song when nothing is playing
   useEffect(() => {
@@ -289,6 +289,7 @@ export default function Room({ params }) {
         <span className="chip">ห้อง <b>{code}</b></span>
         {remoteToken && !hostToken && <span className="chip">📱 รีโมต</span>}
         <span className="chip">🎵 รอคิว {state.queue.length}</span>
+        {live && <span className="chip">⚡ สด</span>}
         {settings?.maxDuration > 0 && (
           <span className="chip">⏱️ ไม่เกิน {Math.round(settings.maxDuration / 60)} นาที</span>
         )}

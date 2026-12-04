@@ -1,8 +1,13 @@
 import { db, check } from '../../../../lib/db.js';
 import { REMOTE_COMMANDS } from '../../../../lib/audio.js';
 import { fairOrder, parseVideoId } from '../../../../lib/queue.js';
+import { broadcastRoomUpdate } from '../../../../lib/realtime.js';
 
 const fail = (error, status = 400) => Response.json({ error }, { status });
+const okAndNotify = (code, action) => {
+  broadcastRoomUpdate(code, { action });
+  return Response.json({ ok: true });
+};
 
 async function load(code) {
   const room = check(await db().from('rooms').select().eq('code', code).maybeSingle());
@@ -76,7 +81,7 @@ export async function POST(req, { params }) {
       user_id: userId,
       nickname: String(body.nickname || 'เพื่อน').slice(0, 30),
     }));
-    return Response.json({ ok: true });
+    return okAndNotify(code, 'add');
   }
 
   if (body.action === 'vote') {
@@ -90,7 +95,7 @@ export async function POST(req, { params }) {
     if (votes.length >= state.room.skip_votes) {
       check(await db().from('queue_items').update({ status: 'done' }).eq('id', itemId));
     }
-    return Response.json({ ok: true });
+    return okAndNotify(code, 'vote');
   }
 
   if (body.hostToken !== state.room.host_token) return fail('เฉพาะเจ้าของห้อง', 403);
@@ -100,7 +105,7 @@ export async function POST(req, { params }) {
     if ((state.playing?.id ?? null) !== (body.currentId ?? null)) return Response.json({ ok: true });
     if (state.playing) check(await db().from('queue_items').update({ status: 'done' }).eq('id', state.playing.id));
     if (state.queue[0]) check(await db().from('queue_items').update({ status: 'playing' }).eq('id', state.queue[0].id));
-    return Response.json({ ok: true });
+    return okAndNotify(code, 'next');
   }
 
   if (body.action === 'sync') {
@@ -112,7 +117,7 @@ export async function POST(req, { params }) {
       sync_playing: Boolean(body.playing),
       sync_at: new Date().toISOString(),
     }).eq('code', code));
-    return Response.json({ ok: true });
+    return okAndNotify(code, 'sync');
   }
 
   if (body.action === 'control') {
@@ -121,7 +126,7 @@ export async function POST(req, { params }) {
       command: body.command,
       command_seq: state.room.command_seq + 1,
     }).eq('code', code));
-    return Response.json({ ok: true });
+    return okAndNotify(code, 'control');
   }
 
   if (body.action === 'settings') {
@@ -133,17 +138,17 @@ export async function POST(req, { params }) {
     if (body.maxDuration !== undefined) patch.max_duration = clamp(body.maxDuration, 0, 3600);
     if (body.locked !== undefined) patch.locked = Boolean(body.locked);
     check(await db().from('rooms').update(patch).eq('code', code));
-    return Response.json({ ok: true });
+    return okAndNotify(code, 'settings');
   }
 
   if (body.action === 'clear') {
     check(await db().from('queue_items').delete().eq('room_code', code).eq('status', 'queued'));
-    return Response.json({ ok: true });
+    return okAndNotify(code, 'clear');
   }
 
   if (body.action === 'remove') {
     check(await db().from('queue_items').delete().eq('id', body.id).eq('room_code', code));
-    return Response.json({ ok: true });
+    return okAndNotify(code, 'remove');
   }
 
   return fail('ไม่รู้จักคำสั่ง');
