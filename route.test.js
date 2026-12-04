@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 
 const fake = `
-const t = globalThis.tables = { rooms: [], queue_items: [], skip_votes: [] };
+const t = globalThis.tables = { rooms: [], queue_items: [], skip_votes: [], room_events: [] };
 let id = 0;
 export const check = (r) => r.data;
 export const db = () => ({ from(name) {
@@ -116,4 +116,17 @@ test('locks queue for guests and clears queued items for owner', async () => {
   assert.equal((await post({ action: 'clear' })).status, 403);
   assert.equal((await post({ action: 'clear', hostToken: 'h' })).status, 200);
   assert.equal((await get()).queue.length, 0);
+});
+
+test('stores valid emoji reactions and shoutout messages in room events', async () => {
+  assert.equal((await post({ action: 'react', emoji: '💩', nickname: 'A' })).status, 400);
+  assert.equal((await post({ action: 'react', emoji: '🔥', nickname: 'A' })).status, 200);
+  assert.equal((await post({ action: 'shout', text: '   ', nickname: 'A' })).status, 400);
+  assert.equal((await post({ action: 'shout', text: 'ร้องเพราะมาก!', nickname: 'B' })).status, 200);
+  const { events } = await get();
+  assert.equal(events.length, 2);
+  assert.equal(events[0].kind, 'reaction');
+  assert.equal(events[0].content, '🔥');
+  assert.equal(events[1].kind, 'message');
+  assert.equal(events[1].content, 'ร้องเพราะมาก!');
 });

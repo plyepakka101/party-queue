@@ -1,6 +1,7 @@
 'use client';
 import { use, useCallback, useEffect, useRef, useState } from 'react';
 import Idle from '../../../Idle.js';
+import StageEffects from '../StageEffects.js';
 import { seekTarget } from '../../../../lib/sync.js';
 import { useRoomLive } from '../../../../lib/useRoomLive.js';
 import { useWakeLock } from '../../../../lib/useWakeLock.js';
@@ -75,6 +76,7 @@ export default function Display({ params }) {
     <div className="display" onDoubleClick={() => document.documentElement.requestFullscreen?.().catch(() => {})}>
       <div className="player" ref={box} />
       {!state.playing && <Idle text={error || `ห้อง ${code} · รอเพลง`} />}
+      <StageEffects events={state.events} />
       <div className="caption">
         <span>{state.playing ? `♪ ${state.playing.title} (${state.playing.nickname})` : `ห้อง ${code}`}</span>
         <span>{state.queue[0] ? `ถัดไป: ${state.queue[0].title} (${state.queue[0].nickname})` : 'ดับเบิลคลิกแถบนี้เพื่อเต็มจอ'}</span>

@@ -1,5 +1,6 @@
 import { db, check } from '../../../../lib/db.js';
 import { REMOTE_COMMANDS } from '../../../../lib/audio.js';
+import { REACTIONS, sanitizeMessage } from '../../../../lib/effects.js';
 import { fairOrder, parseVideoId } from '../../../../lib/queue.js';
 import { broadcastRoomUpdate } from '../../../../lib/realtime.js';
 
@@ -22,14 +23,19 @@ async function load(code) {
   const voters = playing
     ? check(await db().from('skip_votes').select('user_id').eq('item_id', playing.id)).map((v) => v.user_id)
     : [];
-  return { room, playing, queue, history, voters };
+  let events = [];
+  try {
+    const rawEvents = check(await db().from('room_events').select().eq('room_code', code));
+    events = rawEvents.sort((a, b) => a.id - b.id).slice(-20);
+  } catch {}
+  return { room, playing, queue, history, voters, events };
 }
 
 export async function GET(_req, { params }) {
   const { code } = await params;
   const state = await load(code.toUpperCase());
   if (!state) return fail('ไม่พบห้องนี้', 404);
-  const { playing, queue, history, voters, room } = state;
+  const { playing, queue, history, voters, events, room } = state;
   const settings = {
     maxPerUser: room.max_per_user,
     skipVotes: room.skip_votes,
@@ -41,7 +47,7 @@ export async function GET(_req, { params }) {
   const sync = playing && room.sync_item === playing.id
     ? { position: room.sync_pos, playing: room.sync_playing, age: (Date.now() - Date.parse(room.sync_at)) / 1000 }
     : null;
-  return Response.json({ playing, queue, history, voters, settings, control, sync });
+  return Response.json({ playing, queue, history, voters, events, settings, control, sync });
 }
 
 export async function POST(req, { params }) {
@@ -96,6 +102,29 @@ export async function POST(req, { params }) {
       check(await db().from('queue_items').update({ status: 'done' }).eq('id', itemId));
     }
     return okAndNotify(code, 'vote');
+  }
+
+  if (body.action === 'react') {
+    if (!REACTIONS.includes(body.emoji)) return fail('อีโมจิไม่ถูกต้อง');
+    check(await db().from('room_events').insert({
+      room_code: code,
+      kind: 'reaction',
+      content: body.emoji,
+      nickname: String(body.nickname || 'เพื่อน').slice(0, 30),
+    }));
+    return okAndNotify(code, 'react');
+  }
+
+  if (body.action === 'shout') {
+    const text = sanitizeMessage(body.text);
+    if (!text) return fail('พิมพ์ข้อความก่อนส่ง');
+    check(await db().from('room_events').insert({
+      room_code: code,
+      kind: 'message',
+      content: text,
+      nickname: String(body.nickname || 'เพื่อน').slice(0, 30),
+    }));
+    return okAndNotify(code, 'shout');
   }
 
   if (body.hostToken !== state.room.host_token) return fail('เฉพาะเจ้าของห้อง', 403);

@@ -32,10 +32,21 @@ create table skip_votes (
   primary key (item_id, user_id)
 );
 
+create table room_events (
+  id bigint generated always as identity primary key,
+  room_code text not null references rooms(code) on delete cascade,
+  kind text not null check (kind in ('reaction','message')),
+  content text not null,
+  nickname text not null,
+  created_at timestamptz not null default now()
+);
+create index on room_events (room_code, id desc);
+
 -- RLS on with no policies: only the server (service role key) can access
 alter table rooms enable row level security;
 alter table queue_items enable row level security;
 alter table skip_votes enable row level security;
+alter table room_events enable row level security;
 
 -- the server (service role) needs table privileges; anon and authenticated get none
-grant select, insert, update, delete on rooms, queue_items, skip_votes to service_role;
+grant select, insert, update, delete on rooms, queue_items, skip_votes, room_events to service_role;

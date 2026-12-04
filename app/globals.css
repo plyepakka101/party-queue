@@ -25,7 +25,7 @@ section { min-width: 0; }
 /* TV mode: big player, with QR and queue at the side */
 main.tv { max-width: none; display: grid; grid-template-columns: 3fr 1fr; gap: 0 16px; align-items: start; }
 main.tv > header, main.tv > p { grid-column: 1 / -1; }
-main.tv .left details, main.tv .right > input, main.tv .right > form, main.tv .right > label,
+main.tv .left details, main.tv .left .fx-controls, main.tv .right > input, main.tv .right > form, main.tv .right > label,
 main.tv .right > p, main.tv .right > .picks, main.tv .right > .row:not(.queued), main.tv .right > details { display: none; }
 /* keep the guest QR on screen in TV mode */
 main.tv .invite { position: fixed; right: 16px; bottom: 16px; width: 220px; }
@@ -87,3 +87,27 @@ body:has(main.tv) .app-banner { display: none; }
 .pick { padding: 6px 12px; border-radius: 999px; font-size: 0.85rem; font-weight: 500;
   background: rgba(255,255,255,0.08); color: inherit; border: 1px solid rgba(255,255,255,0.12); }
 .pick.recent { border-color: rgba(255, 179, 64, 0.4); }
+/* stage reactions & marquee messages */
+.fx-controls { margin-top: 10px; }
+.fx-btn { padding: 8px 12px; font-size: 1.1rem; }
+.fx-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 15; }
+.fx-emoji { position: absolute; bottom: 12px; font-size: clamp(1.8rem, 4vw, 3rem);
+  animation: fx-float 3.2s ease-out forwards; filter: drop-shadow(0 4px 10px rgba(0,0,0,0.6)); }
+@keyframes fx-float {
+  0% { transform: translateY(0) scale(0.7); opacity: 0; }
+  15% { opacity: 1; transform: translateY(-18px) scale(1.1); }
+  100% { transform: translateY(-220px) scale(1); opacity: 0; }
+}
+.fx-marquee { position: absolute; top: 14px; left: 0; right: 0; overflow: hidden; }
+.fx-marquee span { display: inline-block; white-space: nowrap; padding: 8px 18px; border-radius: 999px;
+  background: rgba(12, 16, 22, 0.85); border: 1px solid rgba(255, 179, 64, 0.45);
+  font-size: clamp(1rem, 2.2vw, 1.4rem); animation: fx-scroll 9s linear forwards; }
+.fx-marquee b { color: #ffb340; }
+@keyframes fx-scroll {
+  from { transform: translateX(100vw); }
+  to { transform: translateX(-100%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fx-emoji, .fx-marquee span { animation: none; }
+  .fx-marquee { text-align: center; }
+}

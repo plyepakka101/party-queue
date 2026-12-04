@@ -2,7 +2,9 @@
 import { use, useCallback, useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import Player from './Player.js';
+import StageEffects from './StageEffects.js';
 import Idle from '../../Idle.js';
+import { REACTIONS } from '../../../lib/effects.js';
 import { formatDuration, formatHistoryText, parseVideoId } from '../../../lib/queue.js';
 import { QUICK_PICKS, pushRecentSearch } from '../../../lib/picks.js';
 import { mapShortcut } from '../../../lib/shortcuts.js';
@@ -16,6 +18,7 @@ export default function Room({ params }) {
   const [started, setStarted] = useState(false);
   const [nickname, setNickname] = useState('');
   const [text, setText] = useState('');
+  const [shout, setShout] = useState('');
   const [results, setResults] = useState([]);
   const [message, setMessage] = useState('');
   const [qr, setQr] = useState('');
@@ -127,6 +130,15 @@ export default function Room({ params }) {
     if (remoteQr) return setRemoteQr('');
     const link = `${window.location.origin}/room/${code}#remote=${hostToken}`;
     QRCode.toDataURL(link, { margin: 1 }).then(setRemoteQr);
+  }
+
+  async function sendShout(e) {
+    e.preventDefault();
+    if (!shout.trim()) return;
+    if (await send({ action: 'shout', text: shout, nickname })) {
+      setShout('');
+      setMessage('ส่งข้อความขึ้นจอแล้ว');
+    }
   }
 
   async function add(videoId, title, duration) {
@@ -309,6 +321,7 @@ export default function Room({ params }) {
               onAudioChange={setAudio}
             />
             {!state.playing && <Idle text="สแกน QR แล้วส่งเพลงแรกได้เลย" />}
+            <StageEffects events={state.events} />
           </div>
         )}
 
@@ -344,6 +357,30 @@ export default function Room({ params }) {
             {voted ? 'โหวตแล้ว' : '🙅 โหวตข้ามเพลง'} ({voters.length}/{settings.skipVotes})
           </button>
         )}
+
+        <div className="fx-controls">
+          <div className="row wrap">
+            {REACTIONS.map((emoji) => (
+              <button
+                type="button"
+                className="ghost fx-btn"
+                key={emoji}
+                onClick={() => send({ action: 'react', emoji, nickname })}
+              >
+                {emoji}
+              </button>
+            ))}
+          </div>
+          <form className="row" onSubmit={sendShout}>
+            <input
+              value={shout}
+              maxLength={80}
+              onChange={(e) => setShout(e.target.value)}
+              placeholder="💬 ส่งข้อความวิ่งขึ้นจอทีวี..."
+            />
+            <button>ส่ง</button>
+          </form>
+        </div>
 
         {admin && settings && (
           <details>
