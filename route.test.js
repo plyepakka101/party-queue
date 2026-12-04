@@ -16,11 +16,13 @@ export const db = () => ({ from(name) {
     insert: (v) => (op = 'insert', value = v, q),
     update: (v) => (op = 'update', value = v, q),
     upsert: (v) => (op = 'upsert', value = v, q),
+    delete: () => (op = 'delete', q),
     then(done) {
       let rows = t[name].filter((r) => filters.every((f) => f(r)));
       if (op === 'insert') t[name].push({ id: ++id, status: 'queued', ...value });
       if (op === 'update') rows.forEach((r) => Object.assign(r, value));
       if (op === 'upsert' && !t[name].some((r) => r.item_id === value.item_id && r.user_id === value.user_id)) t[name].push(value);
+      if (op === 'delete') t[name] = t[name].filter((r) => !filters.every((f) => f(r)));
       done({ data: single ? rows[0] ?? null : rows.map((r) => ({ ...r })) });
     },
   };
@@ -60,7 +62,7 @@ test('per-user limit and vote skip', async () => {
 
   assert.equal((await post({ action: 'settings', maxPerUser: 0, skipVotes: 5 })).status, 403);
   await post({ action: 'settings', hostToken: 'h', maxPerUser: 99, skipVotes: 0 });
-  assert.deepEqual((await get()).settings, { maxPerUser: 10, skipVotes: 1, maxDuration: 0 });
+  assert.deepEqual((await get()).settings, { maxPerUser: 10, skipVotes: 1, maxDuration: 0, locked: false });
 });
 
 test('remote control needs the owner token and counts each command', async () => {
@@ -102,4 +104,16 @@ test('enforces max song duration setting when configured', async () => {
   assert.equal((await get()).settings.maxDuration, 300);
   assert.equal((await post({ action: 'add', videoId: 'abcdefghijk', title: 'Long Mix', duration: 600, userId: 'u1' })).status, 400);
   assert.equal((await post({ action: 'add', videoId: 'abcdefghijk', title: 'Short Song', duration: 240, userId: 'u1' })).status, 200);
+});
+
+test('locks queue for guests and clears queued items for owner', async () => {
+  await post({ action: 'settings', hostToken: 'h', maxPerUser: 10, skipVotes: 2, maxDuration: 0, locked: true });
+  assert.equal((await get()).settings.locked, true);
+  assert.equal((await add('guest1')).status, 403);
+  assert.equal((await post({ action: 'add', videoId: 'abcdefghijk', title: 'Host Song', userId: 'host', hostToken: 'h' })).status, 200);
+  assert.ok((await get()).queue.length >= 1);
+
+  assert.equal((await post({ action: 'clear' })).status, 403);
+  assert.equal((await post({ action: 'clear', hostToken: 'h' })).status, 200);
+  assert.equal((await get()).queue.length, 0);
 });

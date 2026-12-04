@@ -29,6 +29,7 @@ export async function GET(_req, { params }) {
     maxPerUser: room.max_per_user,
     skipVotes: room.skip_votes,
     maxDuration: room.max_duration ?? 0,
+    locked: Boolean(room.locked),
   };
   const control = { seq: room.command_seq, name: room.command };
   // age is measured with the server clock, so the screens' clocks do not matter
@@ -45,6 +46,9 @@ export async function POST(req, { params }) {
   if (!state) return fail('ไม่พบห้องนี้', 404);
 
   if (body.action === 'add') {
+    if (state.room.locked && body.hostToken !== state.room.host_token) {
+      return fail('ห้องปิดรับคิวชั่วคราว', 403);
+    }
     const videoId = parseVideoId(`https://youtu.be/${body.videoId}`);
     if (!videoId) return fail('ลิงก์ไม่ถูกต้อง');
     if (state.queue.length >= 100) return fail('คิวเต็มแล้ว');
@@ -127,7 +131,13 @@ export async function POST(req, { params }) {
       skip_votes: clamp(body.skipVotes, 1, 20),
     };
     if (body.maxDuration !== undefined) patch.max_duration = clamp(body.maxDuration, 0, 3600);
+    if (body.locked !== undefined) patch.locked = Boolean(body.locked);
     check(await db().from('rooms').update(patch).eq('code', code));
+    return Response.json({ ok: true });
+  }
+
+  if (body.action === 'clear') {
+    check(await db().from('queue_items').delete().eq('room_code', code).eq('status', 'queued'));
     return Response.json({ ok: true });
   }
 

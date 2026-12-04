@@ -4,6 +4,7 @@ import QRCode from 'qrcode';
 import Player from './Player.js';
 import Idle from '../../Idle.js';
 import { formatDuration, formatHistoryText, parseVideoId } from '../../../lib/queue.js';
+import { mapShortcut } from '../../../lib/shortcuts.js';
 import { useWakeLock } from '../../../lib/useWakeLock.js';
 
 export default function Room({ params }) {
@@ -29,6 +30,7 @@ export default function Room({ params }) {
   const controls = useRef(null);
   const lastSeq = useRef(null);
   const status = useRef(null);
+  const searchInput = useRef(null);
   // hostToken: this screen plays the music. remoteToken: the owner's phone.
   const admin = hostToken || remoteToken;
   const userId = useRef('');
@@ -126,7 +128,7 @@ export default function Room({ params }) {
 
   async function add(videoId, title, duration) {
     setMessage('');
-    if (await send({ action: 'add', videoId, title, duration, userId: userId.current, nickname })) {
+    if (await send({ action: 'add', videoId, title, duration, userId: userId.current, nickname, hostToken: admin })) {
       setText('');
       setResults([]);
       setMessage('เพิ่มเข้าคิวแล้ว');
@@ -162,7 +164,62 @@ export default function Room({ params }) {
 
   const { voters = [], settings, history = [] } = state;
   const voted = voters.includes(userId.current);
-  const setting = (key, value) => send({ action: 'settings', hostToken: admin, ...settings, [key]: Number(value) });
+  const setting = (key, value) => send({
+    action: 'settings',
+    hostToken: admin,
+    ...settings,
+    [key]: key === 'locked' ? Boolean(value) : Number(value),
+  });
+
+  async function clearQueue() {
+    if (!window.confirm('ล้างเพลงที่รอคิวทั้งหมด?')) return;
+    if (await send({ action: 'clear', hostToken: admin })) setMessage('ล้างคิวเพลงแล้ว');
+  }
+
+  async function copyRoomLink() {
+    const link = `${window.location.origin}/room/${code}`;
+    try {
+      await navigator.clipboard.writeText(link);
+      setMessage('คัดลอกลิงก์ห้องแล้ว');
+    } catch {
+      setMessage('คัดลอกลิงก์ไม่สำเร็จ');
+    }
+  }
+
+  async function shareRoom() {
+    const url = `${window.location.origin}/room/${code}`;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: `Party Queue — ห้อง ${code}`, text: `เข้าห้องต่อคิวเพลง รหัส ${code}`, url });
+        return;
+      } catch {}
+    }
+    await copyRoomLink();
+  }
+
+  function downloadQr() {
+    if (!qr) return;
+    const a = document.createElement('a');
+    a.href = qr;
+    a.download = `party-queue-${code}-qr.png`;
+    a.click();
+  }
+
+  useEffect(() => {
+    if (!hostToken) return;
+    const onKeyDown = (e) => {
+      const action = mapShortcut(e);
+      if (!action) return;
+      e.preventDefault();
+      if (action === 'toggle-play') run(status.current?.()?.playing ? 'pause' : 'play');
+      else if (action === 'next') next();
+      else if (action === 'vol-up' || action === 'vol-down' || action === 'mute') run(action);
+      else if (action === 'tv') toggleTv();
+      else if (action === 'search') searchInput.current?.focus();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [hostToken, tv, next]);
 
   async function copyHistory() {
     const out = formatHistoryText(code, history);
@@ -226,6 +283,7 @@ export default function Room({ params }) {
         {settings?.maxDuration > 0 && (
           <span className="chip">⏱️ ไม่เกิน {Math.round(settings.maxDuration / 60)} นาที</span>
         )}
+        {settings?.locked && <span className="chip">🔒 ปิดรับคิว</span>}
       </header>
 
       <section className="left panel">
@@ -304,12 +362,20 @@ export default function Room({ params }) {
                 ].map(([sec, label]) => <option key={sec} value={sec}>{label}</option>)}
               </select>
             </label>
+            {hostToken && (
+              <p><small>คีย์ลัด: Space เล่น/พัก · End ข้าม · ↑/↓ เสียง · M ปิดเสียง · F โหมดทีวี · / ค้นหา</small></p>
+            )}
           </details>
         )}
 
         {hostToken && (
           <div className="invite">
             {qr && <img className="qr" src={qr} alt={`QR เข้าห้อง ${code}`} />}
+            <div className="row wrap" style={{ justifyContent: 'center' }}>
+              <button type="button" className="ghost" onClick={downloadQr}>📥 โหลด QR</button>
+              <button type="button" className="ghost" onClick={copyRoomLink}>📋 คัดลอกลิงก์</button>
+              <button type="button" className="ghost" onClick={shareRoom}>📤 แชร์</button>
+            </div>
             <button onClick={showRemoteQr}>{remoteQr ? 'ซ่อน QR รีโมต' : '📱 QR รีโมตเจ้าของห้อง'}</button>
             {remoteQr && (
               <>
@@ -328,8 +394,9 @@ export default function Room({ params }) {
           placeholder="ชื่อเล่นของคุณ"
           onChange={(e) => { setNickname(e.target.value); localStorage.setItem('nickname', e.target.value); }}
         />
+        {!admin && settings?.locked && <p className="error">🔒 เจ้าของห้องปิดรับคิวชั่วคราว</p>}
         <form className="row" onSubmit={submit}>
-          <input value={text} onChange={(e) => setText(e.target.value)} placeholder="ชื่อเพลง หรือวางลิงก์ YouTube" />
+          <input ref={searchInput} value={text} onChange={(e) => setText(e.target.value)} placeholder="ชื่อเพลง หรือวางลิงก์ YouTube" />
           {canListen && (
             <button type="button" aria-label="ค้นด้วยเสียง" disabled={listening} onClick={listen}>
               {listening ? 'กำลังฟัง…' : '🎙️'}
@@ -356,7 +423,21 @@ export default function Room({ params }) {
           );
         })}
 
-        <h2>คิว ({state.queue.length})</h2>
+        <div className="row wrap">
+          <h2 style={{ marginRight: 'auto' }}>คิว ({state.queue.length})</h2>
+          {admin && settings && (
+            <button
+              type="button"
+              className={settings.locked ? '' : 'ghost'}
+              onClick={() => setting('locked', !settings.locked)}
+            >
+              {settings.locked ? '🔒 ปิดรับคิวอยู่' : '🔓 เปิดรับคิว'}
+            </button>
+          )}
+          {admin && state.queue.length > 0 && (
+            <button type="button" className="ghost" onClick={clearQueue}>🗑️ ล้างคิว</button>
+          )}
+        </div>
         {state.queue.map((item, i) => (
           <div className="row queued" key={item.id}>
             <span>{i + 1}. {item.title} <small>{item.nickname}</small></span>

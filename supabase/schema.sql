@@ -4,6 +4,7 @@ create table rooms (
   max_per_user int not null default 3,  -- 0 = unlimited
   skip_votes int not null default 2,
   max_duration int not null default 0,  -- seconds, 0 = unlimited
+  locked boolean not null default false,
   command text,                         -- last remote control command
   command_seq int not null default 0,
   sync_item bigint,                     -- playback position of the main screen
