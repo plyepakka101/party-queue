@@ -24,7 +24,11 @@ export async function GET(_req, { params }) {
   const state = await load(code.toUpperCase());
   if (!state) return fail('ไม่พบห้องนี้', 404);
   const { playing, queue, history, voters, room } = state;
-  const settings = { maxPerUser: room.max_per_user, skipVotes: room.skip_votes };
+  const settings = {
+    maxPerUser: room.max_per_user,
+    skipVotes: room.skip_votes,
+    maxDuration: room.max_duration ?? 0,
+  };
   const control = { seq: room.command_seq, name: room.command };
   // age is measured with the server clock, so the screens' clocks do not matter
   const sync = playing && room.sync_item === playing.id
@@ -48,6 +52,11 @@ export async function POST(req, { params }) {
     const max = state.room.max_per_user;
     if (max && state.queue.filter((i) => i.user_id === userId).length >= max) {
       return fail(`รอคิวได้คนละ ${max} เพลง รอให้เพลงของคุณเล่นก่อน`);
+    }
+    const maxDur = state.room.max_duration ?? 0;
+    const duration = Math.trunc(Number(body.duration) || 0);
+    if (maxDur > 0 && duration > maxDur) {
+      return fail(`เพลงยาวเกิน ${Math.round(maxDur / 60)} นาที (จำกัดความยาวในตั้งค่าห้อง)`);
     }
     let title = String(body.title ?? '');
     if (!title) {
@@ -112,10 +121,12 @@ export async function POST(req, { params }) {
 
   if (body.action === 'settings') {
     const clamp = (v, min, max) => Math.min(max, Math.max(min, Math.trunc(Number(v)) || min));
-    check(await db().from('rooms').update({
+    const patch = {
       max_per_user: clamp(body.maxPerUser, 0, 10),
       skip_votes: clamp(body.skipVotes, 1, 20),
-    }).eq('code', code));
+    };
+    if (body.maxDuration !== undefined) patch.max_duration = clamp(body.maxDuration, 0, 3600);
+    check(await db().from('rooms').update(patch).eq('code', code));
     return Response.json({ ok: true });
   }
 

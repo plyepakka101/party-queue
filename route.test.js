@@ -60,7 +60,7 @@ test('per-user limit and vote skip', async () => {
 
   assert.equal((await post({ action: 'settings', maxPerUser: 0, skipVotes: 5 })).status, 403);
   await post({ action: 'settings', hostToken: 'h', maxPerUser: 99, skipVotes: 0 });
-  assert.deepEqual((await get()).settings, { maxPerUser: 10, skipVotes: 1 });
+  assert.deepEqual((await get()).settings, { maxPerUser: 10, skipVotes: 1, maxDuration: 0 });
 });
 
 test('remote control needs the owner token and counts each command', async () => {
@@ -92,4 +92,11 @@ test('returns played songs in history newest first', async () => {
   assert.ok(history.length >= 2);
   assert.equal(history[0].id, current.id);
   assert.ok(history[0].id > history[1].id);
+});
+
+test('enforces max song duration setting when configured', async () => {
+  await post({ action: 'settings', hostToken: 'h', maxPerUser: 10, skipVotes: 2, maxDuration: 300 });
+  assert.equal((await get()).settings.maxDuration, 300);
+  assert.equal((await post({ action: 'add', videoId: 'abcdefghijk', title: 'Long Mix', duration: 600, userId: 'u1' })).status, 400);
+  assert.equal((await post({ action: 'add', videoId: 'abcdefghijk', title: 'Short Song', duration: 240, userId: 'u1' })).status, 200);
 });

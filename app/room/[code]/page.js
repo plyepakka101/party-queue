@@ -3,7 +3,7 @@ import { use, useCallback, useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import Player from './Player.js';
 import Idle from '../../Idle.js';
-import { formatHistoryText, parseVideoId } from '../../../lib/queue.js';
+import { formatDuration, formatHistoryText, parseVideoId } from '../../../lib/queue.js';
 import { useWakeLock } from '../../../lib/useWakeLock.js';
 
 export default function Room({ params }) {
@@ -121,9 +121,9 @@ export default function Room({ params }) {
     QRCode.toDataURL(link, { margin: 1 }).then(setRemoteQr);
   }
 
-  async function add(videoId, title) {
+  async function add(videoId, title, duration) {
     setMessage('');
-    if (await send({ action: 'add', videoId, title, userId: userId.current, nickname })) {
+    if (await send({ action: 'add', videoId, title, duration, userId: userId.current, nickname })) {
       setText('');
       setResults([]);
       setMessage('เพิ่มเข้าคิวแล้ว');
@@ -214,6 +214,9 @@ export default function Room({ params }) {
         <span className="chip">ห้อง <b>{code}</b></span>
         {remoteToken && !hostToken && <span className="chip">📱 รีโมต</span>}
         <span className="chip">🎵 รอคิว {state.queue.length}</span>
+        {settings?.maxDuration > 0 && (
+          <span className="chip">⏱️ ไม่เกิน {Math.round(settings.maxDuration / 60)} นาที</span>
+        )}
       </header>
 
       <section className="left panel">
@@ -264,6 +267,18 @@ export default function Room({ params }) {
                 {[1, 2, 3, 4, 5, 8, 10].map((n) => <option key={n} value={n}>{n}</option>)}
               </select>
             </label>
+            <label className="row">
+              <span>ความยาวเพลงสูงสุด</span>
+              <select value={settings.maxDuration ?? 0} onChange={(e) => setting('maxDuration', e.target.value)}>
+                {[
+                  [0, 'ไม่จำกัด'],
+                  [300, '5 นาที'],
+                  [480, '8 นาที'],
+                  [600, '10 นาที'],
+                  [900, '15 นาที'],
+                ].map(([sec, label]) => <option key={sec} value={sec}>{label}</option>)}
+              </select>
+            </label>
           </details>
         )}
 
@@ -300,13 +315,21 @@ export default function Room({ params }) {
         <label><input type="checkbox" checked={karaoke} onChange={(e) => setKaraoke(e.target.checked)} /> 🎤 ค้นแบบคาราโอเกะ</label>
         <p>{message}</p>
 
-        {results.map((r) => (
-          <div className="row" key={r.videoId}>
-            <span>{r.title}</span>
-            {star(r.videoId, r.title)}
-            <button onClick={() => add(r.videoId, r.title)}>เพิ่ม</button>
-          </div>
-        ))}
+        {results.map((r) => {
+          const tooLong = settings?.maxDuration > 0 && r.duration > settings.maxDuration;
+          return (
+            <div className="row" key={r.videoId}>
+              <span>
+                {r.title}
+                {r.duration ? <small> ({formatDuration(r.duration)})</small> : null}
+              </span>
+              {star(r.videoId, r.title)}
+              <button disabled={tooLong} onClick={() => add(r.videoId, r.title, r.duration)}>
+                {tooLong ? 'ยาวเกิน' : 'เพิ่ม'}
+              </button>
+            </div>
+          );
+        })}
 
         <h2>คิว ({state.queue.length})</h2>
         {state.queue.map((item, i) => (
