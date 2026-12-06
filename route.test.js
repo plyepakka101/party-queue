@@ -62,7 +62,7 @@ test('per-user limit and vote skip', async () => {
 
   assert.equal((await post({ action: 'settings', maxPerUser: 0, skipVotes: 5 })).status, 403);
   await post({ action: 'settings', hostToken: 'h', maxPerUser: 99, skipVotes: 0 });
-  assert.deepEqual((await get()).settings, { maxPerUser: 10, skipVotes: 1, maxDuration: 0, intermission: 0, locked: false, theme: 'default' });
+  assert.deepEqual((await get()).settings, { maxPerUser: 10, skipVotes: 1, maxDuration: 0, intermission: 0, autoDj: false, locked: false, theme: 'default' });
 });
 
 test('remote control needs the owner token and counts each command', async () => {
@@ -168,4 +168,15 @@ test('supports intermission setting and pauseNext between songs', async () => {
   const pausedState = await get();
   assert.equal(pausedState.playing, null);
   assert.ok(pausedState.queue.length >= 1);
+});
+
+test('Auto-DJ picks from shared library when queue is empty', async () => {
+  await post({ action: 'clear', hostToken: 'h' });
+  await post({ action: 'settings', hostToken: 'h', maxPerUser: 10, skipVotes: 2, intermission: 0, autoDj: true });
+  assert.equal((await get()).settings.autoDj, true);
+
+  await post({ action: 'next', hostToken: 'h', currentId: (await get()).playing?.id ?? null });
+  const st = await get();
+  assert.ok(st.playing);
+  assert.equal(st.playing.user_id, 'auto-dj');
 });

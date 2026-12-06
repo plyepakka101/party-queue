@@ -2,7 +2,7 @@ import { db, check } from '../../../../lib/db.js';
 import { REMOTE_COMMANDS } from '../../../../lib/audio.js';
 import { REACTIONS, sanitizeMessage } from '../../../../lib/effects.js';
 import { normalizeIntermission } from '../../../../lib/intermission.js';
-import { recordSong } from '../../../../lib/library.js';
+import { pickAutoDjSong, recordSong } from '../../../../lib/library.js';
 import { fairOrder, parseVideoId } from '../../../../lib/queue.js';
 import { broadcastRoomUpdate } from '../../../../lib/realtime.js';
 import { isValidTheme } from '../../../../lib/themes.js';
@@ -44,6 +44,7 @@ export async function GET(_req, { params }) {
     skipVotes: room.skip_votes,
     maxDuration: room.max_duration ?? 0,
     intermission: normalizeIntermission(room.intermission ?? 0),
+    autoDj: Boolean(room.auto_dj),
     locked: Boolean(room.locked),
     theme: isValidTheme(room.theme) ? room.theme : 'default',
   };
@@ -148,6 +149,25 @@ export async function POST(req, { params }) {
     if (state.playing) check(await db().from('queue_items').update({ status: 'done' }).eq('id', state.playing.id));
     if (!body.pauseNext && state.queue[0]) {
       check(await db().from('queue_items').update({ status: 'playing' }).eq('id', state.queue[0].id));
+    } else if (!body.pauseNext && !state.queue.length && state.room.auto_dj) {
+      try {
+        const libRes = await db().from('songs').select();
+        const recentIds = [
+          ...(state.playing ? [state.playing.video_id] : []),
+          ...state.history.slice(0, 10).map((h) => h.video_id),
+        ];
+        const picked = pickAutoDjSong(libRes?.data ?? [], recentIds, state.room.max_duration ?? 0);
+        if (picked) {
+          check(await db().from('queue_items').insert({
+            room_code: code,
+            video_id: picked.videoId,
+            title: picked.title.slice(0, 200),
+            user_id: 'auto-dj',
+            nickname: '🎧 Auto-DJ',
+            status: 'playing',
+          }));
+        }
+      } catch {}
     }
     return okAndNotify(code, 'next');
   }
@@ -181,6 +201,7 @@ export async function POST(req, { params }) {
     };
     if (body.maxDuration !== undefined) patch.max_duration = clamp(body.maxDuration, 0, 3600);
     if (body.intermission !== undefined) patch.intermission = normalizeIntermission(body.intermission);
+    if (body.autoDj !== undefined) patch.auto_dj = Boolean(body.autoDj);
     if (body.locked !== undefined) patch.locked = Boolean(body.locked);
     if (body.theme !== undefined && isValidTheme(body.theme)) patch.theme = body.theme;
     check(await db().from('rooms').update(patch).eq('code', code));

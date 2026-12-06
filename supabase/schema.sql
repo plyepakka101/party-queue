@@ -5,6 +5,7 @@ create table rooms (
   skip_votes int not null default 2,
   max_duration int not null default 0,  -- seconds, 0 = unlimited
   intermission int not null default 0,  -- seconds between songs, -1 = wait for manual start
+  auto_dj boolean not null default false,
   locked boolean not null default false,
   theme text not null default 'default',
   banned_users text[] not null default '{}',

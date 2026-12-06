@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { filterLibrarySongs, queryLibrarySongs, recordSong } from './lib/library.js';
+import { filterLibrarySongs, pickAutoDjSong, queryLibrarySongs, recordSong } from './lib/library.js';
 
 function fakeClient(initial = []) {
   const rows = initial.map((r) => ({ ...r }));
@@ -52,4 +52,19 @@ test('records new songs and increments play_count on repeats', async () => {
   const found = await queryLibrarySongs(client, 'เพลง');
   assert.equal(found.length, 1);
   assert.equal(found[0].videoId, '11111111111');
+});
+
+test('picks Auto-DJ song avoiding recent repeats and respecting maxDuration', () => {
+  const rows = [
+    { video_id: 'v1', title: 'Song 1', duration: 200 },
+    { video_id: 'v2', title: 'Song 2', duration: 240 },
+    { video_id: 'v3', title: 'Long Mix', duration: 900 },
+  ];
+  const pick1 = pickAutoDjSong(rows, ['v1'], 300, () => 0);
+  assert.equal(pick1.videoId, 'v2');
+
+  // falls back when all valid songs were played recently
+  const pick2 = pickAutoDjSong(rows, ['v1', 'v2'], 300, () => 0);
+  assert.equal(pick2.videoId, 'v1');
+  assert.equal(pickAutoDjSong([], [], 0), null);
 });

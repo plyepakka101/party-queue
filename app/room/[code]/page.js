@@ -53,6 +53,7 @@ export default function Room({ params }) {
   const admin = hostToken || remoteToken;
   const userId = useRef('');
   const current = useRef(null);
+  const autoDjCooldown = useRef(0);
   current.current = state.playing?.id ?? null;
 
   const refresh = useCallback(async () => {
@@ -120,10 +121,18 @@ export default function Room({ params }) {
 
   const live = useRoomLive(code, refresh, { fast: Boolean(hostToken) });
 
-  // host: start the next song when nothing is playing (respecting intermission mode)
+  // host: start the next song when nothing is playing (respecting intermission & Auto-DJ)
   useEffect(() => {
-    if (!started || state.playing || !state.queue.length) {
-      if (state.playing || !state.queue.length) setIntermissionLeft(null);
+    if (!started || state.playing) {
+      if (state.playing) setIntermissionLeft(null);
+      return;
+    }
+    if (!state.queue.length) {
+      setIntermissionLeft(null);
+      if (state.settings?.autoDj && Date.now() - autoDjCooldown.current > 8000) {
+        autoDjCooldown.current = Date.now();
+        next();
+      }
       return;
     }
     const mode = state.settings?.intermission ?? 0;
@@ -132,7 +141,7 @@ export default function Room({ params }) {
     } else if (intermissionLeft === null) {
       setIntermissionLeft(mode);
     }
-  }, [started, state.playing, state.queue.length, state.settings?.intermission, intermissionLeft, next]);
+  }, [started, state.playing, state.queue.length, state.settings?.intermission, state.settings?.autoDj, intermissionLeft, next]);
 
   // host: tick down intermission countdown and start song at 0
   useEffect(() => {
@@ -251,7 +260,7 @@ export default function Room({ params }) {
     action: 'settings',
     hostToken: admin,
     ...settings,
-    [key]: key === 'locked' ? Boolean(value) : key === 'theme' ? String(value) : Number(value),
+    [key]: key === 'locked' || key === 'autoDj' ? Boolean(value) : key === 'theme' ? String(value) : Number(value),
   });
 
   async function banGuest(targetId, targetName) {
@@ -389,6 +398,7 @@ export default function Room({ params }) {
         {settings?.intermission !== 0 && settings?.intermission !== undefined && (
           <span className="chip">{intermissionBadge(settings.intermission)}</span>
         )}
+        {settings?.autoDj && <span className="chip">🎧 Auto-DJ</span>}
         {settings?.locked && <span className="chip">🔒 ปิดรับคิว</span>}
       </header>
 
@@ -530,6 +540,10 @@ export default function Room({ params }) {
               <select value={settings.intermission ?? 0} onChange={(e) => setting('intermission', e.target.value)}>
                 {INTERMISSION_OPTIONS.map(([sec, label]) => <option key={sec} value={sec}>{label}</option>)}
               </select>
+            </label>
+            <label className="row">
+              <span>🎧 Auto-DJ (สุ่มเพลงจากคลังเมื่อคิวว่าง)</span>
+              <input type="checkbox" checked={Boolean(settings.autoDj)} onChange={(e) => setting('autoDj', e.target.checked)} />
             </label>
             <label className="row">
               <span>🎨 ธีมสีห้อง</span>
