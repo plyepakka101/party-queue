@@ -2,6 +2,7 @@
 alter table rooms add column if not exists max_per_user int not null default 3;
 alter table rooms add column if not exists skip_votes int not null default 2;
 alter table rooms add column if not exists max_duration int not null default 0;
+alter table rooms add column if not exists intermission int not null default 0;
 alter table rooms add column if not exists locked boolean not null default false;
 alter table rooms add column if not exists theme text not null default 'default';
 alter table rooms add column if not exists banned_users text[] not null default '{}';

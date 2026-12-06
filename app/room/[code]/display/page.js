@@ -82,7 +82,16 @@ export default function Display({ params }) {
       onDoubleClick={() => document.documentElement.requestFullscreen?.().catch(() => {})}
     >
       <div className="player" ref={box} />
-      {!state.playing && <Idle text={error || `ห้อง ${code} · รอเพลง`} />}
+      {!state.playing && state.queue[0] && state.settings?.intermission !== 0 ? (
+        <div className="intermission-card" role="status">
+          <span className="intermission-kicker">🎤 เตรียมถือไมค์! คิวถัดไป</span>
+          <strong>{state.queue[0].title}</strong>
+          <p>ขอโดย: <b>{state.queue[0].nickname}</b></p>
+          <div className="intermission-count">
+            {state.settings?.intermission === -1 ? '⏸ รอเจ้าของห้องกดเริ่ม' : 'กำลังจะเริ่มเล่น...'}
+          </div>
+        </div>
+      ) : !state.playing && <Idle text={error || `ห้อง ${code} · รอเพลง`} />}
       <LyricsOverlay title={state.playing?.title} enabled={showLyrics} getTime={getPlaybackTime} />
       <StageEffects events={state.events} />
       <div className="caption">

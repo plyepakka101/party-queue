@@ -147,3 +147,13 @@ body:has([data-theme="midnight"]) { background: #090b0f; }
 [data-theme="sunset"] .caption { background: #211014; border-top: 1px solid rgba(255, 138, 92, 0.4); }
 [data-theme="ocean"] .caption { background: #081a26; border-top: 1px solid rgba(63, 208, 192, 0.4); }
 [data-theme="midnight"] .caption { background: #090b0f; border-top: 1px solid rgba(255, 255, 255, 0.12); }
+/* intermission / up-next standby card */
+.intermission-card { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 10px; padding: 24px; text-align: center; z-index: 16;
+  background: radial-gradient(circle at 50% 30%, rgba(255, 196, 92, 0.18), rgba(12, 16, 22, 0.94) 70%); }
+.display .intermission-card { bottom: 56px; }
+.intermission-kicker { color: #3fd0c0; font-weight: 700; font-size: clamp(1rem, 2.2vw, 1.4rem); }
+.intermission-card strong { font-size: clamp(1.3rem, 3.4vw, 2.4rem); max-width: 90%; }
+.intermission-card p { margin: 0; font-size: clamp(1rem, 2vw, 1.3rem); color: #cdd6e3; }
+.intermission-card p b { color: #ffc45c; }
+.intermission-count { font-size: clamp(1.1rem, 2.4vw, 1.6rem); font-weight: 700; color: #ff8a5c; margin: 4px 0; }

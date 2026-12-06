@@ -62,7 +62,7 @@ test('per-user limit and vote skip', async () => {
 
   assert.equal((await post({ action: 'settings', maxPerUser: 0, skipVotes: 5 })).status, 403);
   await post({ action: 'settings', hostToken: 'h', maxPerUser: 99, skipVotes: 0 });
-  assert.deepEqual((await get()).settings, { maxPerUser: 10, skipVotes: 1, maxDuration: 0, locked: false, theme: 'default' });
+  assert.deepEqual((await get()).settings, { maxPerUser: 10, skipVotes: 1, maxDuration: 0, intermission: 0, locked: false, theme: 'default' });
 });
 
 test('remote control needs the owner token and counts each command', async () => {
@@ -152,4 +152,20 @@ test('supports promote (Play Next), ban/unban guest, and room themes', async () 
   assert.equal((await add('u2')).status, 200);
   // songs added to rooms are automatically stored in the shared song library
   assert.ok(globalThis.tables.songs.some((s) => s.video_id === 'abcdefghijk' && s.play_count >= 1));
+});
+
+test('supports intermission setting and pauseNext between songs', async () => {
+  await post({ action: 'settings', hostToken: 'h', maxPerUser: 10, skipVotes: 2, intermission: 5 });
+  assert.equal((await get()).settings.intermission, 5);
+  await add('m1');
+  await add('m2');
+  await post({ action: 'next', hostToken: 'h', currentId: (await get()).playing?.id ?? null });
+  const nowPlaying = (await get()).playing;
+  assert.ok(nowPlaying);
+
+  // pauseNext finishes the current song without auto-starting the next queued song
+  await post({ action: 'next', hostToken: 'h', currentId: nowPlaying.id, pauseNext: true });
+  const pausedState = await get();
+  assert.equal(pausedState.playing, null);
+  assert.ok(pausedState.queue.length >= 1);
 });

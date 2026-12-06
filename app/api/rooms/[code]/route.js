@@ -1,6 +1,7 @@
 import { db, check } from '../../../../lib/db.js';
 import { REMOTE_COMMANDS } from '../../../../lib/audio.js';
 import { REACTIONS, sanitizeMessage } from '../../../../lib/effects.js';
+import { normalizeIntermission } from '../../../../lib/intermission.js';
 import { recordSong } from '../../../../lib/library.js';
 import { fairOrder, parseVideoId } from '../../../../lib/queue.js';
 import { broadcastRoomUpdate } from '../../../../lib/realtime.js';
@@ -42,6 +43,7 @@ export async function GET(_req, { params }) {
     maxPerUser: room.max_per_user,
     skipVotes: room.skip_votes,
     maxDuration: room.max_duration ?? 0,
+    intermission: normalizeIntermission(room.intermission ?? 0),
     locked: Boolean(room.locked),
     theme: isValidTheme(room.theme) ? room.theme : 'default',
   };
@@ -144,7 +146,9 @@ export async function POST(req, { params }) {
     // currentId prevents a double request from skipping two songs
     if ((state.playing?.id ?? null) !== (body.currentId ?? null)) return Response.json({ ok: true });
     if (state.playing) check(await db().from('queue_items').update({ status: 'done' }).eq('id', state.playing.id));
-    if (state.queue[0]) check(await db().from('queue_items').update({ status: 'playing' }).eq('id', state.queue[0].id));
+    if (!body.pauseNext && state.queue[0]) {
+      check(await db().from('queue_items').update({ status: 'playing' }).eq('id', state.queue[0].id));
+    }
     return okAndNotify(code, 'next');
   }
 
@@ -176,6 +180,7 @@ export async function POST(req, { params }) {
       skip_votes: clamp(body.skipVotes, 1, 20),
     };
     if (body.maxDuration !== undefined) patch.max_duration = clamp(body.maxDuration, 0, 3600);
+    if (body.intermission !== undefined) patch.intermission = normalizeIntermission(body.intermission);
     if (body.locked !== undefined) patch.locked = Boolean(body.locked);
     if (body.theme !== undefined && isValidTheme(body.theme)) patch.theme = body.theme;
     check(await db().from('rooms').update(patch).eq('code', code));

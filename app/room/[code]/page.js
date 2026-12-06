@@ -7,6 +7,7 @@ import LyricsOverlay from './LyricsOverlay.js';
 import MicMeter from './MicMeter.js';
 import Idle from '../../Idle.js';
 import { REACTIONS } from '../../../lib/effects.js';
+import { INTERMISSION_OPTIONS, intermissionBadge } from '../../../lib/intermission.js';
 import { formatDuration, formatHistoryText, parseVideoId } from '../../../lib/queue.js';
 import { QUICK_PICKS, pushRecentSearch } from '../../../lib/picks.js';
 import { mapShortcut } from '../../../lib/shortcuts.js';
@@ -41,6 +42,7 @@ export default function Room({ params }) {
   const [showLyrics, setShowLyrics] = useState(false);
   const [lyricOffset, setLyricOffset] = useState(0);
   const [micScoring, setMicScoring] = useState(false);
+  const [intermissionLeft, setIntermissionLeft] = useState(null);
   const [audio, setAudio] = useState({ volume: 100, muted: false });
   const wakeLock = useWakeLock(false);
   const controls = useRef(null);
@@ -73,9 +75,21 @@ export default function Room({ params }) {
   }, [code, refresh]);
 
   const next = useCallback(
-    () => send({ action: 'next', hostToken: admin, currentId: current.current }),
+    () => {
+      setIntermissionLeft(null);
+      return send({ action: 'next', hostToken: admin, currentId: current.current });
+    },
     [send, admin],
   );
+
+  const handleSongEnd = useCallback(() => {
+    const mode = state.settings?.intermission ?? 0;
+    if (mode !== 0 && state.queue.length > 0) {
+      setIntermissionLeft(mode);
+      return send({ action: 'next', hostToken: admin, currentId: current.current, pauseNext: true });
+    }
+    return next();
+  }, [state.settings?.intermission, state.queue.length, send, admin, next]);
 
   useEffect(() => {
     userId.current = localStorage.getItem('userId') || Math.random().toString(36).slice(2);
@@ -106,13 +120,39 @@ export default function Room({ params }) {
 
   const live = useRoomLive(code, refresh, { fast: Boolean(hostToken) });
 
-  // host: start the next song when nothing is playing
+  // host: start the next song when nothing is playing (respecting intermission mode)
   useEffect(() => {
-    if (started && !state.playing && state.queue.length) next();
-  }, [started, state, next]);
+    if (!started || state.playing || !state.queue.length) {
+      if (state.playing || !state.queue.length) setIntermissionLeft(null);
+      return;
+    }
+    const mode = state.settings?.intermission ?? 0;
+    if (mode === 0) {
+      next();
+    } else if (intermissionLeft === null) {
+      setIntermissionLeft(mode);
+    }
+  }, [started, state.playing, state.queue.length, state.settings?.intermission, intermissionLeft, next]);
+
+  // host: tick down intermission countdown and start song at 0
+  useEffect(() => {
+    if (!started || state.playing || !state.queue.length) return;
+    if (typeof intermissionLeft !== 'number' || intermissionLeft <= 0) return;
+    const timer = setTimeout(() => {
+      if (intermissionLeft <= 1) next();
+      else setIntermissionLeft((v) => (typeof v === 'number' && v > 0 ? v - 1 : v));
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [started, state.playing, state.queue.length, intermissionLeft, next]);
 
   function run(command) {
-    if (command === 'play') setStarted(true);
+    if (command === 'play') {
+      setStarted(true);
+      if (!state.playing && state.queue.length && intermissionLeft !== null) {
+        next();
+        return;
+      }
+    }
     controls.current?.(command);
   }
   const control = (command) =>
@@ -346,6 +386,9 @@ export default function Room({ params }) {
         {settings?.maxDuration > 0 && (
           <span className="chip">⏱️ ไม่เกิน {Math.round(settings.maxDuration / 60)} นาที</span>
         )}
+        {settings?.intermission !== 0 && settings?.intermission !== undefined && (
+          <span className="chip">{intermissionBadge(settings.intermission)}</span>
+        )}
         {settings?.locked && <span className="chip">🔒 ปิดรับคิว</span>}
       </header>
 
@@ -355,13 +398,23 @@ export default function Room({ params }) {
             <Player
               videoId={state.playing?.video_id}
               itemId={state.playing?.id}
-              onEnd={next}
+              onEnd={handleSongEnd}
               controls={controls}
               status={status}
               autoFade={autoFade}
               onAudioChange={setAudio}
             />
-            {!state.playing && <Idle text="สแกน QR แล้วส่งเพลงแรกได้เลย" />}
+            {!state.playing && intermissionLeft !== null && state.queue[0] ? (
+              <div className="intermission-card" role="status">
+                <span className="intermission-kicker">🎤 เตรียมถือไมค์! คิวถัดไป</span>
+                <strong>{state.queue[0].title}</strong>
+                <p>ขอโดย: <b>{state.queue[0].nickname}</b></p>
+                <div className="intermission-count">
+                  {intermissionLeft === -1 ? '⏸ รอเจ้าของห้องกดเริ่ม' : `เริ่มใน ${intermissionLeft} วินาที`}
+                </div>
+                <button type="button" onClick={next}>▶ เริ่มร้องเลย</button>
+              </div>
+            ) : !state.playing && <Idle text="สแกน QR แล้วส่งเพลงแรกได้เลย" />}
             <LyricsOverlay title={state.playing?.title} enabled={showLyrics} getTime={getPlaybackTime} offset={lyricOffset} />
             <MicMeter
               enabled={micScoring}
@@ -470,6 +523,12 @@ export default function Room({ params }) {
                   [600, '10 นาที'],
                   [900, '15 นาที'],
                 ].map(([sec, label]) => <option key={sec} value={sec}>{label}</option>)}
+              </select>
+            </label>
+            <label className="row">
+              <span>พักคั่นก่อนเริ่มเพลง</span>
+              <select value={settings.intermission ?? 0} onChange={(e) => setting('intermission', e.target.value)}>
+                {INTERMISSION_OPTIONS.map(([sec, label]) => <option key={sec} value={sec}>{label}</option>)}
               </select>
             </label>
             <label className="row">
