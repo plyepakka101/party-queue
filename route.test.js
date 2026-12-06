@@ -244,3 +244,31 @@ test('toggleable 4-digit Room PIN protects guest actions without leaking PIN', a
   assert.equal((await get()).settings.hasPin, false);
   assert.equal((await add('guestNoPin', 'pin22222222')).status, 200);
 });
+
+test('imports YouTube playlist batch into queue or library for owner', async () => {
+  await post({ action: 'clear', hostToken: 'h' });
+  const items = [
+    { videoId: 'imp11111111', title: 'Playlist Song 1', duration: 200 },
+    { videoId: 'imp22222222', title: 'Playlist Song 2', duration: 210 },
+    { videoId: 'imp11111111', title: 'Duplicate in same batch', duration: 200 },
+  ];
+  assert.equal((await post({ action: 'import', items })).status, 403);
+
+  const res = await post({ action: 'import', hostToken: 'h', mode: 'queue', items });
+  const data = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(data.added, 2);
+  assert.equal(data.skipped, 1);
+  assert.equal((await get()).queue.length, 2);
+
+  // library-only mode records songs without adding to queue
+  const libRes = await post({
+    action: 'import',
+    hostToken: 'h',
+    mode: 'library',
+    items: [{ videoId: 'lib33333333', title: 'Library Only', duration: 190 }],
+  });
+  assert.equal((await libRes.json()).added, 1);
+  assert.equal((await get()).queue.length, 2);
+  assert.ok(globalThis.tables.songs.some((s) => s.video_id === 'lib33333333'));
+});

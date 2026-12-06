@@ -8,7 +8,7 @@ import MicMeter from './MicMeter.js';
 import Idle from '../../Idle.js';
 import { REACTIONS } from '../../../lib/effects.js';
 import { INTERMISSION_OPTIONS, intermissionBadge } from '../../../lib/intermission.js';
-import { formatDuration, formatHistoryText, formatUpNextTicker, parseVideoId } from '../../../lib/queue.js';
+import { formatDuration, formatHistoryText, formatUpNextTicker, parsePlaylistId, parseVideoId } from '../../../lib/queue.js';
 import { computePartyRecap, renderRecapPng } from '../../../lib/recap.js';
 import { QUICK_PICKS, pushRecentSearch } from '../../../lib/picks.js';
 import { mapShortcut } from '../../../lib/shortcuts.js';
@@ -29,6 +29,8 @@ export default function Room({ params }) {
   const [lastQuery, setLastQuery] = useState('');
   const [library, setLibrary] = useState([]);
   const [libraryFilter, setLibraryFilter] = useState('');
+  const [playlistUrl, setPlaylistUrl] = useState('');
+  const [importing, setImporting] = useState(false);
   const [message, setMessage] = useState('');
   const [qr, setQr] = useState('');
   const [karaoke, setKaraoke] = useState(false);
@@ -410,10 +412,45 @@ export default function Room({ params }) {
     setMessage('ดาวน์โหลดการ์ดสรุปปาร์ตี้แล้ว');
   }
 
+  async function importPlaylist(url, mode = 'queue') {
+    if (!url.trim() || importing) return;
+    setImporting(true);
+    setMessage('กำลังดึงเพลงจาก YouTube Playlist...');
+    try {
+      const res = await fetch(`/api/playlist?url=${encodeURIComponent(url.trim())}`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.results?.length) {
+        setMessage(data.error ?? 'ไม่พบเพลงใน Playlist นี้');
+        return;
+      }
+      const out = await send({
+        action: 'import',
+        hostToken: admin,
+        mode,
+        items: data.results,
+        userId: userId.current,
+        nickname,
+      });
+      if (out) {
+        setPlaylistUrl('');
+        setText('');
+        const label = mode === 'library' ? 'เก็บเข้าคลังเพลงแล้ว' : 'เพิ่มเข้าคิวแล้ว';
+        setMessage(`นำเข้า ${out.added} เพลง (${label}${out.skipped ? `, ข้าม ${out.skipped}` : ''})`);
+        fetch('/api/songs?limit=30')
+          .then((r) => r.json())
+          .then((d) => setLibrary(d.results ?? []))
+          .catch(() => {});
+      }
+    } finally {
+      setImporting(false);
+    }
+  }
+
   async function search(query, forceYoutube = false) {
     setMessage('');
     const videoId = parseVideoId(query);
     if (videoId) return add(videoId);
+    if (admin && parsePlaylistId(query)) return importPlaylist(query, 'queue');
     const trimmed = query.trim();
     if (!trimmed) return;
     setLastQuery(trimmed);
@@ -653,6 +690,28 @@ export default function Room({ params }) {
                 {THEMES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
               </select>
             </label>
+            <div className="row wrap">
+              <input
+                value={playlistUrl}
+                onChange={(e) => setPlaylistUrl(e.target.value)}
+                placeholder="📥 วางลิงก์ YouTube Playlist (สูงสุด 25 เพลง)"
+              />
+              <button
+                type="button"
+                disabled={importing || !playlistUrl.trim()}
+                onClick={() => importPlaylist(playlistUrl, 'queue')}
+              >
+                {importing ? 'กำลังนำเข้า…' : '📥 นำเข้าคิว'}
+              </button>
+              <button
+                type="button"
+                className="ghost"
+                disabled={importing || !playlistUrl.trim()}
+                onClick={() => importPlaylist(playlistUrl, 'library')}
+              >
+                📚 เก็บเข้าคลัง
+              </button>
+            </div>
             {banned.length > 0 && (
               <div className="row">
                 <span>ผู้ถูกจำกัดสิทธิ์ ({banned.length} คน)</span>

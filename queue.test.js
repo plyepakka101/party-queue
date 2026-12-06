@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fairOrder, formatHistoryText, formatUpNextTicker, parseVideoId } from './lib/queue.js';
+import { fairOrder, formatHistoryText, formatUpNextTicker, parsePlaylistId, parseVideoId } from './lib/queue.js';
 
 const q = (id, user_id) => ({ id, user_id });
 
@@ -33,6 +33,12 @@ test('parses youtube links', () => {
   }
   assert.equal(parseVideoId('https://example.com/watch?v=abcdefghijk'), null);
   assert.equal(parseVideoId('เพลงรัก'), null);
+});
+test('parses youtube playlist links and IDs', () => {
+  assert.equal(parsePlaylistId('https://www.youtube.com/playlist?list=PL1234567890abcdef'), 'PL1234567890abcdef');
+  assert.equal(parsePlaylistId('https://music.youtube.com/playlist?list=OLAK5uy_abcdefghij'), 'OLAK5uy_abcdefghij');
+  assert.equal(parsePlaylistId('PL1234567890abcdef'), 'PL1234567890abcdef');
+  assert.equal(parsePlaylistId('https://example.com/playlist?list=PL1234567890'), null);
 });
 test('formats history text for copy and export', () => {
   const text = formatHistoryText('ABCDE', [

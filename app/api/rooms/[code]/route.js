@@ -303,6 +303,51 @@ export async function POST(req, { params }) {
     return okAndNotify(code, 'clear');
   }
 
+  if (body.action === 'import') {
+    const rawItems = Array.isArray(body.items) ? body.items.slice(0, 25) : [];
+    const mode = body.mode === 'library' ? 'library' : 'queue';
+    const maxDur = state.room.max_duration ?? 0;
+    const seen = new Set([
+      ...(state.playing ? [state.playing.video_id] : []),
+      ...state.queue.map((i) => i.video_id),
+      ...state.pending.map((i) => i.video_id),
+    ]);
+    let added = 0;
+    let skipped = 0;
+    let totalQueued = state.queue.length + state.pending.length;
+
+    for (const item of rawItems) {
+      const videoId = parseVideoId(`https://youtu.be/${item?.videoId}`);
+      const title = String(item?.title ?? '').trim().slice(0, 200);
+      const duration = Math.trunc(Number(item?.duration) || 0);
+      if (!videoId || !title) { skipped += 1; continue; }
+
+      await recordSong(db(), { videoId, title, duration });
+
+      if (mode === 'library') {
+        added += 1;
+        continue;
+      }
+      if (seen.has(videoId) || (maxDur > 0 && duration > maxDur) || totalQueued >= 100) {
+        skipped += 1;
+        continue;
+      }
+      seen.add(videoId);
+      totalQueued += 1;
+      check(await db().from('queue_items').insert({
+        room_code: code,
+        video_id: videoId,
+        title,
+        user_id: String(body.userId || 'host').slice(0, 64),
+        nickname: String(body.nickname || 'เจ้าของห้อง').slice(0, 30),
+        status: 'queued',
+      }));
+      added += 1;
+    }
+    broadcastRoomUpdate(code, { action: 'import' });
+    return Response.json({ ok: true, added, skipped });
+  }
+
   if (body.action === 'remove') {
     check(await db().from('queue_items').delete().eq('id', body.id).eq('room_code', code));
     return okAndNotify(code, 'remove');
