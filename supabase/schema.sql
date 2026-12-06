@@ -26,6 +26,7 @@ create table queue_items (
   user_id text not null,
   nickname text not null,
   priority int not null default 0,
+  upvotes text[] not null default '{}',
   status text not null default 'queued' check (status in ('queued','playing','done')),
   created_at timestamptz not null default now()
 );

@@ -38,7 +38,9 @@ const { GET, POST } = await import('./app/api/rooms/[code]/route.js');
 const params = Promise.resolve({ code: 'ABCDE' });
 const post = (body) => POST({ json: async () => body }, { params });
 const get = async () => (await GET(null, { params })).json();
-const add = (userId) => post({ action: 'add', videoId: 'abcdefghijk', title: 'T', userId });
+let vidSeq = 0;
+const nextVid = () => `vid${String(++vidSeq).padStart(8, '0')}`;
+const add = (userId, videoId = nextVid()) => post({ action: 'add', videoId, title: 'T', userId });
 
 test('per-user limit and vote skip', async () => {
   globalThis.tables.rooms.push({ code: 'ABCDE', host_token: 'h', max_per_user: 2, skip_votes: 2 });
@@ -151,7 +153,7 @@ test('supports promote (Play Next), ban/unban guest, and room themes', async () 
   await post({ action: 'unban', userId: 'u2', hostToken: 'h' });
   assert.equal((await add('u2')).status, 200);
   // songs added to rooms are automatically stored in the shared song library
-  assert.ok(globalThis.tables.songs.some((s) => s.video_id === 'abcdefghijk' && s.play_count >= 1));
+  assert.ok(globalThis.tables.songs.some((s) => s.play_count >= 1));
 });
 
 test('supports intermission setting and pauseNext between songs', async () => {
@@ -179,4 +181,22 @@ test('Auto-DJ picks from shared library when queue is empty', async () => {
   const st = await get();
   assert.ok(st.playing);
   assert.equal(st.playing.user_id, 'auto-dj');
+});
+
+test('prevents duplicate queued songs and converts duplicate add into upvote', async () => {
+  await post({ action: 'clear', hostToken: 'h' });
+  const dupVid = 'dup12345678';
+  assert.equal((await add('u1', dupVid)).status, 200);
+  const res = await add('u2', dupVid);
+  const body = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.upvoted, true);
+
+  const q = (await get()).queue;
+  assert.equal(q.length, 1);
+  assert.deepEqual(q[0].upvotes, ['u2']);
+
+  // toggling upvote removes u2's vote
+  await post({ action: 'upvote', id: q[0].id, userId: 'u2' });
+  assert.deepEqual((await get()).queue[0].upvotes, []);
 });

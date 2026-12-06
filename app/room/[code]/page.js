@@ -72,7 +72,7 @@ export default function Room({ params }) {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) setMessage(data.error ?? 'ทำรายการไม่สำเร็จ');
     await refresh();
-    return res.ok;
+    return res.ok ? data : null;
   }, [code, refresh]);
 
   const next = useCallback(
@@ -207,11 +207,12 @@ export default function Room({ params }) {
 
   async function add(videoId, title, duration) {
     setMessage('');
-    if (await send({ action: 'add', videoId, title, duration, userId: userId.current, nickname, hostToken: admin })) {
+    const data = await send({ action: 'add', videoId, title, duration, userId: userId.current, nickname, hostToken: admin });
+    if (data) {
       setText('');
       setResults([]);
       setSearchSource('');
-      setMessage('เพิ่มเข้าคิวแล้ว');
+      setMessage(data.message ?? 'เพิ่มเข้าคิวแล้ว');
       fetch('/api/songs?limit=30')
         .then((r) => r.json())
         .then((d) => setLibrary(d.results ?? []))
@@ -662,35 +663,47 @@ export default function Room({ params }) {
             <button type="button" className="ghost" onClick={clearQueue}>🗑️ ล้างคิว</button>
           )}
         </div>
-        {state.queue.map((item, i) => (
-          <div className="row queued" key={item.id}>
-            <span>
-              {i + 1}. {item.priority > 0 ? '📌 ' : ''}{item.title} <small>{item.nickname}</small>
-            </span>
-            {star(item.video_id, item.title)}
-            {admin && i > 0 && (
+        {state.queue.map((item, i) => {
+          const votes = Array.isArray(item.upvotes) ? item.upvotes : [];
+          const upvoted = votes.includes(userId.current);
+          return (
+            <div className="row queued" key={item.id}>
+              <span>
+                {i + 1}. {item.priority > 0 ? '📌 ' : ''}{item.title} <small>{item.nickname}</small>
+              </span>
               <button
                 type="button"
-                className="ghost"
-                title="ดันขึ้นคิวถัดไป"
-                onClick={() => send({ action: 'promote', id: item.id, hostToken: admin })}
+                className={upvoted ? '' : 'ghost'}
+                title="โหวตเชียร์เพลงนี้"
+                onClick={() => send({ action: 'upvote', id: item.id, userId: userId.current, hostToken: admin })}
               >
-                ⬆️
+                👍{votes.length > 0 ? ` ${votes.length}` : ''}
               </button>
-            )}
-            {admin && item.user_id !== userId.current && (
-              <button
-                type="button"
-                className="ghost"
-                title={`เตะ ${item.nickname} และลบคิว`}
-                onClick={() => banGuest(item.user_id, item.nickname)}
-              >
-                🚫
-              </button>
-            )}
-            {admin && <button onClick={() => send({ action: 'remove', id: item.id, hostToken: admin })}>ลบ</button>}
-          </div>
-        ))}
+              {star(item.video_id, item.title)}
+              {admin && i > 0 && (
+                <button
+                  type="button"
+                  className="ghost"
+                  title="ดันขึ้นคิวถัดไป"
+                  onClick={() => send({ action: 'promote', id: item.id, hostToken: admin })}
+                >
+                  ⬆️
+                </button>
+              )}
+              {admin && item.user_id !== userId.current && (
+                <button
+                  type="button"
+                  className="ghost"
+                  title={`เตะ ${item.nickname} และลบคิว`}
+                  onClick={() => banGuest(item.user_id, item.nickname)}
+                >
+                  🚫
+                </button>
+              )}
+              {admin && <button onClick={() => send({ action: 'remove', id: item.id, hostToken: admin })}>ลบ</button>}
+            </div>
+          );
+        })}
         {library.length > 0 && (
           <details>
             <summary>📚 คลังเพลง ({library.length})</summary>

@@ -75,9 +75,19 @@ export async function POST(req, { params }) {
     }
     const videoId = parseVideoId(`https://youtu.be/${body.videoId}`);
     if (!videoId) return fail('ลิงก์ไม่ถูกต้อง');
-    if (state.queue.length >= 100) return fail('คิวเต็มแล้ว');
+    if (state.playing?.video_id === videoId) return fail('เพลงนี้กำลังเล่นอยู่แล้ว');
     const userId = String(body.userId ?? '').slice(0, 64);
     if (!userId) return fail('ไม่พบผู้ใช้ ลองรีเฟรชหน้า');
+    const existingQueued = state.queue.find((i) => i.video_id === videoId);
+    if (existingQueued) {
+      const cur = Array.isArray(existingQueued.upvotes) ? existingQueued.upvotes : [];
+      if (!cur.includes(userId)) {
+        check(await db().from('queue_items').update({ upvotes: [...cur, userId] }).eq('id', existingQueued.id).eq('room_code', code));
+        broadcastRoomUpdate(code, { action: 'upvote' });
+      }
+      return Response.json({ ok: true, upvoted: true, message: 'เพลงนี้อยู่ในคิวแล้ว — กดโหวตเชียร์ 👍 ให้แทนแล้ว!' });
+    }
+    if (state.queue.length >= 100) return fail('คิวเต็มแล้ว');
     const max = state.room.max_per_user;
     if (max && state.queue.filter((i) => i.user_id === userId).length >= max) {
       return fail(`รอคิวได้คนละ ${max} เพลง รอให้เพลงของคุณเล่นก่อน`);
@@ -102,6 +112,17 @@ export async function POST(req, { params }) {
     }));
     await recordSong(db(), { videoId, title: title.slice(0, 200), duration });
     return okAndNotify(code, 'add');
+  }
+
+  if (body.action === 'upvote') {
+    const userId = String(body.userId ?? '').slice(0, 64);
+    if (!userId) return fail('ไม่พบผู้ใช้ ลองรีเฟรชหน้า');
+    const target = state.queue.find((i) => i.id === body.id);
+    if (!target) return Response.json({ ok: true });
+    const cur = Array.isArray(target.upvotes) ? target.upvotes : [];
+    const nextVotes = cur.includes(userId) ? cur.filter((u) => u !== userId) : [...cur, userId];
+    check(await db().from('queue_items').update({ upvotes: nextVotes }).eq('id', target.id).eq('room_code', code));
+    return okAndNotify(code, 'upvote');
   }
 
   if (body.action === 'vote') {

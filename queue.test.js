@@ -19,6 +19,14 @@ test('promoted items jump ahead of normal fair order', () => {
   ]);
   assert.deepEqual(out.map((i) => i.id), [3, 1, 2]);
 });
+test('upvotes rank songs higher within the same fair round', () => {
+  const out = fairOrder([
+    { id: 1, user_id: 'a', upvotes: [] },
+    { id: 2, user_id: 'b', upvotes: ['u1', 'u2'] },
+    { id: 3, user_id: 'b', upvotes: ['u1', 'u2', 'u3'] },
+  ]);
+  assert.deepEqual(out.map((i) => i.id), [2, 1, 3]);
+});
 test('parses youtube links', () => {
   for (const u of ['https://youtu.be/abcdefghijk?si=x', 'https://www.youtube.com/watch?v=abcdefghijk', 'https://youtube.com/shorts/abcdefghijk']) {
     assert.equal(parseVideoId(u), 'abcdefghijk');

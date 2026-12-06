@@ -8,6 +8,7 @@ alter table rooms add column if not exists locked boolean not null default false
 alter table rooms add column if not exists theme text not null default 'default';
 alter table rooms add column if not exists banned_users text[] not null default '{}';
 alter table queue_items add column if not exists priority int not null default 0;
+alter table queue_items add column if not exists upvotes text[] not null default '{}';
 alter table rooms add column if not exists command text;
 alter table rooms add column if not exists command_seq int not null default 0;
 alter table rooms add column if not exists sync_item bigint;
