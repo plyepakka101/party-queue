@@ -1,6 +1,7 @@
 import { db, check } from '../../../../lib/db.js';
 import { REMOTE_COMMANDS } from '../../../../lib/audio.js';
 import { REACTIONS, sanitizeMessage } from '../../../../lib/effects.js';
+import { recordSong } from '../../../../lib/library.js';
 import { fairOrder, parseVideoId } from '../../../../lib/queue.js';
 import { broadcastRoomUpdate } from '../../../../lib/realtime.js';
 import { isValidTheme } from '../../../../lib/themes.js';
@@ -96,6 +97,7 @@ export async function POST(req, { params }) {
       user_id: userId,
       nickname: String(body.nickname || 'เพื่อน').slice(0, 30),
     }));
+    await recordSong(db(), { videoId, title: title.slice(0, 200), duration });
     return okAndNotify(code, 'add');
   }
 

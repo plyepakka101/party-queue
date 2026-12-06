@@ -30,5 +30,15 @@ create table if not exists room_events (
 create index if not exists room_events_room_code_id_idx on room_events (room_code, id desc);
 alter table room_events enable row level security;
 
+create table if not exists songs (
+  video_id text primary key,
+  title text not null,
+  duration int,
+  play_count int not null default 1,
+  last_played_at timestamptz not null default now()
+);
+create index if not exists songs_play_count_idx on songs (play_count desc, last_played_at desc);
+alter table songs enable row level security;
+
 -- the server (service role) needs table privileges; anon and authenticated get none
-grant select, insert, update, delete on rooms, queue_items, skip_votes, room_events to service_role;
+grant select, insert, update, delete on rooms, queue_items, skip_votes, room_events, songs to service_role;

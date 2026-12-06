@@ -23,6 +23,10 @@ export default function Room({ params }) {
   const [text, setText] = useState('');
   const [shout, setShout] = useState('');
   const [results, setResults] = useState([]);
+  const [searchSource, setSearchSource] = useState('');
+  const [lastQuery, setLastQuery] = useState('');
+  const [library, setLibrary] = useState([]);
+  const [libraryFilter, setLibraryFilter] = useState('');
   const [message, setMessage] = useState('');
   const [qr, setQr] = useState('');
   const [karaoke, setKaraoke] = useState(false);
@@ -94,6 +98,10 @@ export default function Room({ params }) {
     try { setRecent(JSON.parse(localStorage.getItem('recentSearches')) ?? []); } catch {}
     QRCode.toDataURL(window.location.href, { margin: 1 }).then(setQr);
     refresh();
+    fetch('/api/songs?limit=30')
+      .then((r) => r.json())
+      .then((d) => setLibrary(d.results ?? []))
+      .catch(() => {});
   }, [code, refresh]);
 
   const live = useRoomLive(code, refresh, { fast: Boolean(hostToken) });
@@ -153,7 +161,12 @@ export default function Room({ params }) {
     if (await send({ action: 'add', videoId, title, duration, userId: userId.current, nickname, hostToken: admin })) {
       setText('');
       setResults([]);
+      setSearchSource('');
       setMessage('เพิ่มเข้าคิวแล้ว');
+      fetch('/api/songs?limit=30')
+        .then((r) => r.json())
+        .then((d) => setLibrary(d.results ?? []))
+        .catch(() => {});
     }
   }
 
@@ -278,20 +291,23 @@ export default function Room({ params }) {
     URL.revokeObjectURL(url);
   }
 
-  async function search(query) {
+  async function search(query, forceYoutube = false) {
     setMessage('');
     const videoId = parseVideoId(query);
     if (videoId) return add(videoId);
     const trimmed = query.trim();
     if (!trimmed) return;
+    setLastQuery(trimmed);
     setRecent((prev) => {
       const nextList = pushRecentSearch(prev, trimmed);
       localStorage.setItem('recentSearches', JSON.stringify(nextList));
       return nextList;
     });
-    const res = await fetch(`/api/search?q=${encodeURIComponent(karaoke ? `${trimmed} คาราโอเกะ` : trimmed)}`);
+    const qParam = encodeURIComponent(karaoke ? `${trimmed} คาราโอเกะ` : trimmed);
+    const res = await fetch(`/api/search?q=${qParam}${forceYoutube ? '&force=1' : ''}`);
     const data = await res.json().catch(() => ({}));
     setResults(data.results ?? []);
+    setSearchSource(data.source ?? '');
     setMessage(data.error ?? '');
   }
 
@@ -529,6 +545,14 @@ export default function Room({ params }) {
         )}
         <p>{message}</p>
 
+        {searchSource === 'library' && results.length > 0 && (
+          <div className="row wrap">
+            <small>📚 พบในคลังเพลง (ไม่เสียโควตา YouTube)</small>
+            <button type="button" className="ghost" onClick={() => search(lastQuery || text, true)}>
+              🔍 ค้นหาเพิ่มจาก YouTube
+            </button>
+          </div>
+        )}
         {results.map((r) => {
           const tooLong = settings?.maxDuration > 0 && r.duration > settings.maxDuration;
           return (
@@ -589,6 +613,34 @@ export default function Room({ params }) {
             {admin && <button onClick={() => send({ action: 'remove', id: item.id, hostToken: admin })}>ลบ</button>}
           </div>
         ))}
+        {library.length > 0 && (
+          <details>
+            <summary>📚 คลังเพลง ({library.length})</summary>
+            <input
+              value={libraryFilter}
+              onChange={(e) => setLibraryFilter(e.target.value)}
+              placeholder="กรองชื่อเพลงในคลัง..."
+            />
+            {library
+              .filter((s) => !libraryFilter.trim() || s.title.toLowerCase().includes(libraryFilter.trim().toLowerCase()))
+              .map((s) => {
+                const tooLong = settings?.maxDuration > 0 && s.duration > settings.maxDuration;
+                return (
+                  <div className="row" key={s.videoId}>
+                    <span>
+                      {s.title}
+                      {s.duration ? <small> ({formatDuration(s.duration)})</small> : null}
+                      {s.playCount > 1 ? <small> · 🔥{s.playCount}</small> : null}
+                    </span>
+                    {star(s.videoId, s.title)}
+                    <button disabled={tooLong} onClick={() => add(s.videoId, s.title, s.duration)}>
+                      {tooLong ? 'ยาวเกิน' : 'เพิ่ม'}
+                    </button>
+                  </div>
+                );
+              })}
+          </details>
+        )}
         {favorites.length > 0 && (
           <details>
             <summary>★ เพลงโปรด ({favorites.length})</summary>

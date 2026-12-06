@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 
 const fake = `
-const t = globalThis.tables = { rooms: [], queue_items: [], skip_votes: [], room_events: [] };
+const t = globalThis.tables = { rooms: [], queue_items: [], skip_votes: [], room_events: [], songs: [] };
 let id = 0;
 export const check = (r) => r.data;
 export const db = () => ({ from(name) {
@@ -150,4 +150,6 @@ test('supports promote (Play Next), ban/unban guest, and room themes', async () 
   // unbanning restores access
   await post({ action: 'unban', userId: 'u2', hostToken: 'h' });
   assert.equal((await add('u2')).status, 200);
+  // songs added to rooms are automatically stored in the shared song library
+  assert.ok(globalThis.tables.songs.some((s) => s.video_id === 'abcdefghijk' && s.play_count >= 1));
 });

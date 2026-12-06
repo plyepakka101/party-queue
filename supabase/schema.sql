@@ -45,11 +45,21 @@ create table room_events (
 );
 create index on room_events (room_code, id desc);
 
+create table songs (
+  video_id text primary key,
+  title text not null,
+  duration int,
+  play_count int not null default 1,
+  last_played_at timestamptz not null default now()
+);
+create index on songs (play_count desc, last_played_at desc);
+
 -- RLS on with no policies: only the server (service role key) can access
 alter table rooms enable row level security;
 alter table queue_items enable row level security;
 alter table skip_votes enable row level security;
 alter table room_events enable row level security;
+alter table songs enable row level security;
 
 -- the server (service role) needs table privileges; anon and authenticated get none
-grant select, insert, update, delete on rooms, queue_items, skip_votes, room_events to service_role;
+grant select, insert, update, delete on rooms, queue_items, skip_votes, room_events, songs to service_role;
