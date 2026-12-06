@@ -6,6 +6,7 @@ create table rooms (
   max_duration int not null default 0,  -- seconds, 0 = unlimited
   intermission int not null default 0,  -- seconds between songs, -1 = wait for manual start
   auto_dj boolean not null default false,
+  require_approval boolean not null default false,
   locked boolean not null default false,
   theme text not null default 'default',
   banned_users text[] not null default '{}',
@@ -27,7 +28,7 @@ create table queue_items (
   nickname text not null,
   priority int not null default 0,
   upvotes text[] not null default '{}',
-  status text not null default 'queued' check (status in ('queued','playing','done')),
+  status text not null default 'queued' check (status in ('pending','queued','playing','done')),
   created_at timestamptz not null default now()
 );
 create index on queue_items (room_code, status);

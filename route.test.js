@@ -64,7 +64,7 @@ test('per-user limit and vote skip', async () => {
 
   assert.equal((await post({ action: 'settings', maxPerUser: 0, skipVotes: 5 })).status, 403);
   await post({ action: 'settings', hostToken: 'h', maxPerUser: 99, skipVotes: 0 });
-  assert.deepEqual((await get()).settings, { maxPerUser: 10, skipVotes: 1, maxDuration: 0, intermission: 0, autoDj: false, locked: false, theme: 'default' });
+  assert.deepEqual((await get()).settings, { maxPerUser: 10, skipVotes: 1, maxDuration: 0, intermission: 0, autoDj: false, requireApproval: false, locked: false, theme: 'default' });
 });
 
 test('remote control needs the owner token and counts each command', async () => {
@@ -199,4 +199,28 @@ test('prevents duplicate queued songs and converts duplicate add into upvote', a
   // toggling upvote removes u2's vote
   await post({ action: 'upvote', id: q[0].id, userId: 'u2' });
   assert.deepEqual((await get()).queue[0].upvotes, []);
+});
+
+test('Host Approval Mode holds guest requests in pending until approved or rejected', async () => {
+  await post({ action: 'clear', hostToken: 'h' });
+  await post({ action: 'settings', hostToken: 'h', maxPerUser: 10, skipVotes: 2, requireApproval: true });
+  assert.equal((await get()).settings.requireApproval, true);
+
+  const r1 = await add('guestA', 'pend1111111');
+  assert.equal((await r1.json()).pending, true);
+  const r2 = await add('guestB', 'pend2222222');
+  assert.equal((await r2.json()).pending, true);
+  assert.equal((await get()).queue.length, 0);
+  assert.equal((await get()).pending.length, 2);
+
+  // owner bypasses approval
+  await post({ action: 'add', videoId: 'ownr3333333', title: 'Owner Song', userId: 'host', hostToken: 'h' });
+  assert.equal((await get()).queue.length, 1);
+
+  const [firstPending, secondPending] = (await get()).pending;
+  await post({ action: 'approve', id: firstPending.id, hostToken: 'h' });
+  await post({ action: 'reject', id: secondPending.id, hostToken: 'h' });
+  const after = await get();
+  assert.equal(after.pending.length, 0);
+  assert.equal(after.queue.length, 2);
 });

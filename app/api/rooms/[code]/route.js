@@ -19,6 +19,7 @@ async function load(code) {
   const items = check(await db().from('queue_items').select().eq('room_code', code));
   const playing = items.find((i) => i.status === 'playing') ?? null;
   const queue = fairOrder(items.filter((i) => i.status === 'queued'), playing?.user_id);
+  const pending = items.filter((i) => i.status === 'pending').sort((a, b) => a.id - b.id);
   const history = items
     .filter((i) => i.status === 'done')
     .sort((a, b) => b.id - a.id)
@@ -31,20 +32,21 @@ async function load(code) {
     const rawEvents = check(await db().from('room_events').select().eq('room_code', code));
     events = rawEvents.sort((a, b) => a.id - b.id).slice(-20);
   } catch {}
-  return { room, playing, queue, history, voters, events };
+  return { room, playing, queue, pending, history, voters, events };
 }
 
 export async function GET(_req, { params }) {
   const { code } = await params;
   const state = await load(code.toUpperCase());
   if (!state) return fail('ไม่พบห้องนี้', 404);
-  const { playing, queue, history, voters, events, room } = state;
+  const { playing, queue, pending, history, voters, events, room } = state;
   const settings = {
     maxPerUser: room.max_per_user,
     skipVotes: room.skip_votes,
     maxDuration: room.max_duration ?? 0,
     intermission: normalizeIntermission(room.intermission ?? 0),
     autoDj: Boolean(room.auto_dj),
+    requireApproval: Boolean(room.require_approval),
     locked: Boolean(room.locked),
     theme: isValidTheme(room.theme) ? room.theme : 'default',
   };
@@ -54,7 +56,7 @@ export async function GET(_req, { params }) {
   const sync = playing && room.sync_item === playing.id
     ? { position: room.sync_pos, playing: room.sync_playing, age: (Date.now() - Date.parse(room.sync_at)) / 1000 }
     : null;
-  return Response.json({ playing, queue, history, voters, events, banned, settings, control, sync });
+  return Response.json({ playing, queue, pending, history, voters, events, banned, settings, control, sync });
 }
 
 export async function POST(req, { params }) {
@@ -87,9 +89,12 @@ export async function POST(req, { params }) {
       }
       return Response.json({ ok: true, upvoted: true, message: 'เพลงนี้อยู่ในคิวแล้ว — กดโหวตเชียร์ 👍 ให้แทนแล้ว!' });
     }
-    if (state.queue.length >= 100) return fail('คิวเต็มแล้ว');
+    if (state.pending.some((i) => i.video_id === videoId)) return fail('เพลงนี้รออนุมัติอยู่แล้ว');
+    if (state.queue.length + state.pending.length >= 100) return fail('คิวเต็มแล้ว');
     const max = state.room.max_per_user;
-    if (max && state.queue.filter((i) => i.user_id === userId).length >= max) {
+    const activeByUser = state.queue.filter((i) => i.user_id === userId).length
+      + state.pending.filter((i) => i.user_id === userId).length;
+    if (max && activeByUser >= max) {
       return fail(`รอคิวได้คนละ ${max} เพลง รอให้เพลงของคุณเล่นก่อน`);
     }
     const maxDur = state.room.max_duration ?? 0;
@@ -103,15 +108,21 @@ export async function POST(req, { params }) {
       if (!res.ok) return fail('วิดีโอนี้เปิดไม่ได้');
       title = (await res.json()).title;
     }
+    const needsApproval = Boolean(state.room.require_approval) && !isOwner;
     check(await db().from('queue_items').insert({
       room_code: code,
       video_id: videoId,
       title: title.slice(0, 200),
       user_id: userId,
       nickname: String(body.nickname || 'เพื่อน').slice(0, 30),
+      status: needsApproval ? 'pending' : 'queued',
     }));
-    await recordSong(db(), { videoId, title: title.slice(0, 200), duration });
-    return okAndNotify(code, 'add');
+    if (!needsApproval) {
+      await recordSong(db(), { videoId, title: title.slice(0, 200), duration });
+      return okAndNotify(code, 'add');
+    }
+    broadcastRoomUpdate(code, { action: 'pending' });
+    return Response.json({ ok: true, pending: true, message: 'ส่งคำขอแล้ว รอเจ้าของห้องอนุมัติ' });
   }
 
   if (body.action === 'upvote') {
@@ -223,10 +234,24 @@ export async function POST(req, { params }) {
     if (body.maxDuration !== undefined) patch.max_duration = clamp(body.maxDuration, 0, 3600);
     if (body.intermission !== undefined) patch.intermission = normalizeIntermission(body.intermission);
     if (body.autoDj !== undefined) patch.auto_dj = Boolean(body.autoDj);
+    if (body.requireApproval !== undefined) patch.require_approval = Boolean(body.requireApproval);
     if (body.locked !== undefined) patch.locked = Boolean(body.locked);
     if (body.theme !== undefined && isValidTheme(body.theme)) patch.theme = body.theme;
     check(await db().from('rooms').update(patch).eq('code', code));
     return okAndNotify(code, 'settings');
+  }
+
+  if (body.action === 'approve') {
+    const item = state.pending.find((i) => i.id === body.id);
+    if (!item) return Response.json({ ok: true });
+    check(await db().from('queue_items').update({ status: 'queued' }).eq('id', item.id).eq('room_code', code));
+    await recordSong(db(), { videoId: item.video_id, title: item.title });
+    return okAndNotify(code, 'approve');
+  }
+
+  if (body.action === 'reject') {
+    check(await db().from('queue_items').delete().eq('id', body.id).eq('room_code', code).eq('status', 'pending'));
+    return okAndNotify(code, 'reject');
   }
 
   if (body.action === 'promote') {

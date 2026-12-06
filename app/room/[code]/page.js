@@ -255,13 +255,17 @@ export default function Room({ params }) {
 
   const getPlaybackTime = useCallback(() => status.current?.()?.position ?? null, []);
 
-  const { voters = [], settings, history = [], banned = [] } = state;
+  const { voters = [], settings, history = [], pending = [], banned = [] } = state;
   const voted = voters.includes(userId.current);
   const setting = (key, value) => send({
     action: 'settings',
     hostToken: admin,
     ...settings,
-    [key]: key === 'locked' || key === 'autoDj' ? Boolean(value) : key === 'theme' ? String(value) : Number(value),
+    [key]: ['locked', 'autoDj', 'requireApproval'].includes(key)
+      ? Boolean(value)
+      : key === 'theme'
+        ? String(value)
+        : Number(value),
   });
 
   async function banGuest(targetId, targetName) {
@@ -400,6 +404,7 @@ export default function Room({ params }) {
           <span className="chip">{intermissionBadge(settings.intermission)}</span>
         )}
         {settings?.autoDj && <span className="chip">🎧 Auto-DJ</span>}
+        {settings?.requireApproval && <span className="chip">✅ รออนุมัติ</span>}
         {settings?.locked && <span className="chip">🔒 ปิดรับคิว</span>}
       </header>
 
@@ -552,6 +557,10 @@ export default function Room({ params }) {
               <input type="checkbox" checked={Boolean(settings.autoDj)} onChange={(e) => setting('autoDj', e.target.checked)} />
             </label>
             <label className="row">
+              <span>✅ ต้องอนุมัติก่อนขึ้นคิว</span>
+              <input type="checkbox" checked={Boolean(settings.requireApproval)} onChange={(e) => setting('requireApproval', e.target.checked)} />
+            </label>
+            <label className="row">
               <span>🎨 ธีมสีห้อง</span>
               <select value={settings.theme ?? 'default'} onChange={(e) => setting('theme', e.target.value)}>
                 {THEMES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
@@ -647,6 +656,29 @@ export default function Room({ params }) {
             </div>
           );
         })}
+
+        {admin && pending.length > 0 && (
+          <details open>
+            <summary>📩 รออนุมัติ ({pending.length})</summary>
+            {pending.map((item) => (
+              <div className="row" key={item.id}>
+                <span>{item.title} <small>{item.nickname}</small></span>
+                <button type="button" onClick={() => send({ action: 'approve', id: item.id, hostToken: admin })}>✅ อนุมัติ</button>
+                <button type="button" className="ghost" onClick={() => send({ action: 'reject', id: item.id, hostToken: admin })}>✕</button>
+              </div>
+            ))}
+          </details>
+        )}
+        {!admin && pending.some((i) => i.user_id === userId.current) && (
+          <details open>
+            <summary>⏳ คำขอของคุณที่รออนุมัติ</summary>
+            {pending.filter((i) => i.user_id === userId.current).map((item) => (
+              <div className="row" key={item.id}>
+                <span>{item.title}</span>
+              </div>
+            ))}
+          </details>
+        )}
 
         <div className="row wrap">
           <h2 style={{ marginRight: 'auto' }}>คิว ({state.queue.length})</h2>
