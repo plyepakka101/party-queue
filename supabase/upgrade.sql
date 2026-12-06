@@ -5,6 +5,7 @@ alter table rooms add column if not exists max_duration int not null default 0;
 alter table rooms add column if not exists intermission int not null default 0;
 alter table rooms add column if not exists auto_dj boolean not null default false;
 alter table rooms add column if not exists require_approval boolean not null default false;
+alter table rooms add column if not exists room_pin text;
 alter table rooms add column if not exists locked boolean not null default false;
 alter table rooms add column if not exists theme text not null default 'default';
 alter table rooms add column if not exists banned_users text[] not null default '{}';

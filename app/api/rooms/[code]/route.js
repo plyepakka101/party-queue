@@ -47,6 +47,7 @@ export async function GET(_req, { params }) {
     intermission: normalizeIntermission(room.intermission ?? 0),
     autoDj: Boolean(room.auto_dj),
     requireApproval: Boolean(room.require_approval),
+    hasPin: Boolean(room.room_pin),
     locked: Boolean(room.locked),
     theme: isValidTheme(room.theme) ? room.theme : 'default',
   };
@@ -69,6 +70,20 @@ export async function POST(req, { params }) {
   const isOwner = body.hostToken === state.room.host_token;
   if (!isOwner && body.userId && bannedList.includes(String(body.userId))) {
     return fail('คุณถูกเจ้าของห้องจำกัดสิทธิ์ในห้องนี้', 403);
+  }
+
+  if (body.action === 'verify-pin') {
+    if (!state.room.room_pin || isOwner || String(body.pin ?? '') === state.room.room_pin) {
+      return Response.json({ ok: true });
+    }
+    return Response.json({ error: 'รหัส PIN ไม่ถูกต้อง', pinRequired: true }, { status: 401 });
+  }
+
+  const guestActions = ['add', 'vote', 'upvote', 'react', 'shout'];
+  if (!isOwner && state.room.room_pin && guestActions.includes(body.action)) {
+    if (String(body.pin ?? '') !== state.room.room_pin) {
+      return Response.json({ error: 'กรุณาใส่รหัส PIN 4 หลักของห้องนี้', pinRequired: true }, { status: 401 });
+    }
   }
 
   if (body.action === 'add') {
@@ -235,6 +250,11 @@ export async function POST(req, { params }) {
     if (body.intermission !== undefined) patch.intermission = normalizeIntermission(body.intermission);
     if (body.autoDj !== undefined) patch.auto_dj = Boolean(body.autoDj);
     if (body.requireApproval !== undefined) patch.require_approval = Boolean(body.requireApproval);
+    if (body.roomPin !== undefined) {
+      const cleanPin = body.roomPin === null ? '' : String(body.roomPin).trim();
+      if (cleanPin && !/^\d{4}$/.test(cleanPin)) return fail('รหัส PIN ต้องเป็นตัวเลข 4 หลัก');
+      patch.room_pin = cleanPin || null;
+    }
     if (body.locked !== undefined) patch.locked = Boolean(body.locked);
     if (body.theme !== undefined && isValidTheme(body.theme)) patch.theme = body.theme;
     check(await db().from('rooms').update(patch).eq('code', code));

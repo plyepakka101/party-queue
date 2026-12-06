@@ -43,6 +43,9 @@ export default function Room({ params }) {
   const [lyricOffset, setLyricOffset] = useState(0);
   const [micScoring, setMicScoring] = useState(false);
   const [intermissionLeft, setIntermissionLeft] = useState(null);
+  const [pin, setPin] = useState('');
+  const [pinInput, setPinInput] = useState('');
+  const [pinUnlocked, setPinUnlocked] = useState(false);
   const [audio, setAudio] = useState({ volume: 100, muted: false });
   const wakeLock = useWakeLock(false);
   const controls = useRef(null);
@@ -67,13 +70,14 @@ export default function Room({ params }) {
     const res = await fetch(`/api/rooms/${code}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      body: JSON.stringify(pin ? { pin, ...body } : body),
     });
     const data = await res.json().catch(() => ({}));
+    if (data?.pinRequired) setPinUnlocked(false);
     if (!res.ok) setMessage(data.error ?? 'ทำรายการไม่สำเร็จ');
     await refresh();
     return res.ok ? data : null;
-  }, [code, refresh]);
+  }, [code, pin, refresh]);
 
   const next = useCallback(
     () => {
@@ -106,6 +110,12 @@ export default function Room({ params }) {
       history.replaceState(null, '', window.location.pathname);
     }
     setRemoteToken(localStorage.getItem(`remote:${code}`));
+    const savedPin = localStorage.getItem(`pin:${code}`) || '';
+    if (savedPin) {
+      setPin(savedPin);
+      setPinInput(savedPin);
+      setPinUnlocked(true);
+    }
     setCanListen(Boolean(window.SpeechRecognition || window.webkitSpeechRecognition));
     setAutoFade(localStorage.getItem('autoFade') !== '0');
     setShowLyrics(localStorage.getItem('showLyrics') === '1');
@@ -263,10 +273,53 @@ export default function Room({ params }) {
     ...settings,
     [key]: ['locked', 'autoDj', 'requireApproval'].includes(key)
       ? Boolean(value)
-      : key === 'theme'
-        ? String(value)
+      : key === 'theme' || key === 'roomPin'
+        ? value
         : Number(value),
   });
+
+  async function toggleRoomPin(enabled) {
+    if (!enabled) {
+      if (await setting('roomPin', null)) {
+        setPin('');
+        setPinInput('');
+        localStorage.removeItem(`pin:${code}`);
+        setMessage('ปิดระบบรหัส PIN แล้ว');
+      }
+      return;
+    }
+    const candidate = /^\d{4}$/.test(pinInput)
+      ? pinInput
+      : String(Math.floor(1000 + Math.random() * 9000));
+    if (await setting('roomPin', candidate)) {
+      setPin(candidate);
+      setPinInput(candidate);
+      localStorage.setItem(`pin:${code}`, candidate);
+      setMessage(`เปิดใช้รหัส PIN ห้อง: ${candidate}`);
+    }
+  }
+
+  async function saveRoomPin(e) {
+    e.preventDefault();
+    if (!/^\d{4}$/.test(pinInput)) return setMessage('รหัส PIN ต้องเป็นตัวเลข 4 หลัก');
+    if (await setting('roomPin', pinInput)) {
+      setPin(pinInput);
+      localStorage.setItem(`pin:${code}`, pinInput);
+      setMessage(`ตั้งรหัส PIN เป็น ${pinInput} แล้ว`);
+    }
+  }
+
+  async function unlockWithPin(e) {
+    e.preventDefault();
+    if (!/^\d{4}$/.test(pinInput)) return setMessage('กรุณากรอกตัวเลข 4 หลัก');
+    const ok = await send({ action: 'verify-pin', pin: pinInput });
+    if (ok) {
+      setPin(pinInput);
+      setPinUnlocked(true);
+      localStorage.setItem(`pin:${code}`, pinInput);
+      setMessage('ปลดล็อกห้องด้วย PIN แล้ว');
+    }
+  }
 
   async function banGuest(targetId, targetName) {
     if (!window.confirm(`เตะและลบเพลงรอคิวทั้งหมดของ "${targetName}"?`)) return;
@@ -405,6 +458,7 @@ export default function Room({ params }) {
         )}
         {settings?.autoDj && <span className="chip">🎧 Auto-DJ</span>}
         {settings?.requireApproval && <span className="chip">✅ รออนุมัติ</span>}
+        {settings?.hasPin && <span className="chip">🔐 PIN{admin && pin ? `: ${pin}` : ''}</span>}
         {settings?.locked && <span className="chip">🔒 ปิดรับคิว</span>}
       </header>
 
@@ -561,6 +615,22 @@ export default function Room({ params }) {
               <input type="checkbox" checked={Boolean(settings.requireApproval)} onChange={(e) => setting('requireApproval', e.target.checked)} />
             </label>
             <label className="row">
+              <span>🔐 เปิดใช้รหัส PIN เข้าห้อง</span>
+              <input type="checkbox" checked={Boolean(settings.hasPin)} onChange={(e) => toggleRoomPin(e.target.checked)} />
+            </label>
+            {settings.hasPin && (
+              <form className="row" onSubmit={saveRoomPin}>
+                <input
+                  value={pinInput}
+                  inputMode="numeric"
+                  maxLength={4}
+                  onChange={(e) => setPinInput(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                  placeholder="รหัส PIN 4 หลัก"
+                />
+                <button type="submit">เปลี่ยน PIN</button>
+              </form>
+            )}
+            <label className="row">
               <span>🎨 ธีมสีห้อง</span>
               <select value={settings.theme ?? 'default'} onChange={(e) => setting('theme', e.target.value)}>
                 {THEMES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
@@ -600,6 +670,18 @@ export default function Room({ params }) {
       </section>
 
       <section className="right panel">
+        {!admin && settings?.hasPin && !pinUnlocked && (
+          <form className="row" onSubmit={unlockWithPin}>
+            <input
+              value={pinInput}
+              inputMode="numeric"
+              maxLength={4}
+              onChange={(e) => setPinInput(e.target.value.replace(/\D/g, '').slice(0, 4))}
+              placeholder="🔐 กรอกรหัส PIN 4 หลักของห้องนี้"
+            />
+            <button type="submit">ปลดล็อก</button>
+          </form>
+        )}
         <input
           value={nickname}
           maxLength={30}

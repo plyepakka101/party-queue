@@ -64,7 +64,7 @@ test('per-user limit and vote skip', async () => {
 
   assert.equal((await post({ action: 'settings', maxPerUser: 0, skipVotes: 5 })).status, 403);
   await post({ action: 'settings', hostToken: 'h', maxPerUser: 99, skipVotes: 0 });
-  assert.deepEqual((await get()).settings, { maxPerUser: 10, skipVotes: 1, maxDuration: 0, intermission: 0, autoDj: false, requireApproval: false, locked: false, theme: 'default' });
+  assert.deepEqual((await get()).settings, { maxPerUser: 10, skipVotes: 1, maxDuration: 0, intermission: 0, autoDj: false, requireApproval: false, hasPin: false, locked: false, theme: 'default' });
 });
 
 test('remote control needs the owner token and counts each command', async () => {
@@ -223,4 +223,24 @@ test('Host Approval Mode holds guest requests in pending until approved or rejec
   const after = await get();
   assert.equal(after.pending.length, 0);
   assert.equal(after.queue.length, 2);
+});
+
+test('toggleable 4-digit Room PIN protects guest actions without leaking PIN', async () => {
+  await post({ action: 'settings', hostToken: 'h', maxPerUser: 10, skipVotes: 2, requireApproval: false, roomPin: '12' });
+  assert.equal((await get()).settings.hasPin, false); // rejects invalid non-4-digit PIN
+
+  await post({ action: 'settings', hostToken: 'h', maxPerUser: 10, skipVotes: 2, requireApproval: false, roomPin: '4321' });
+  const st = await get();
+  assert.equal(st.settings.hasPin, true);
+  assert.equal('roomPin' in st.settings, false);
+
+  assert.equal((await add('guestPin', 'pin11111111')).status, 401);
+  assert.equal((await post({ action: 'verify-pin', pin: '0000' })).status, 401);
+  assert.equal((await post({ action: 'verify-pin', pin: '4321' })).status, 200);
+  assert.equal((await post({ action: 'add', videoId: 'pin11111111', title: 'T', userId: 'guestPin', pin: '4321' })).status, 200);
+
+  // owner disables PIN
+  await post({ action: 'settings', hostToken: 'h', maxPerUser: 10, skipVotes: 2, roomPin: null });
+  assert.equal((await get()).settings.hasPin, false);
+  assert.equal((await add('guestNoPin', 'pin22222222')).status, 200);
 });
