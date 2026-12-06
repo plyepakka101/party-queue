@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fairOrder, formatHistoryText, parseVideoId } from './lib/queue.js';
+import { fairOrder, formatHistoryText, formatUpNextTicker, parseVideoId } from './lib/queue.js';
 
 const q = (id, user_id) => ({ id, user_id });
 
@@ -34,5 +34,17 @@ test('formats history text for copy and export', () => {
   assert.equal(
     text,
     'Party Queue — ห้อง ABCDE (2 เพลง)\n1. เพลงสอง (บี) - https://youtu.be/22222222222\n2. เพลงหนึ่ง (เอ) - https://youtu.be/11111111111',
+  );
+});
+test('formats up-next ticker for up to 3 upcoming songs', () => {
+  assert.equal(formatUpNextTicker([]), '');
+  assert.equal(
+    formatUpNextTicker([
+      { title: 'เพลง 1', nickname: 'เอ' },
+      { title: 'เพลง 2', nickname: 'บี' },
+      { title: 'เพลง 3', nickname: 'ซี' },
+      { title: 'เพลง 4', nickname: 'ดี' },
+    ]),
+    '1. เพลง 1 (เอ)  ·  2. เพลง 2 (บี)  ·  3. เพลง 3 (ซี)',
   );
 });

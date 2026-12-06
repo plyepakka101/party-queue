@@ -157,3 +157,11 @@ body:has([data-theme="midnight"]) { background: #090b0f; }
 .intermission-card p { margin: 0; font-size: clamp(1rem, 2vw, 1.3rem); color: #cdd6e3; }
 .intermission-card p b { color: #ffc45c; }
 .intermission-count { font-size: clamp(1.1rem, 2.4vw, 1.6rem); font-weight: 700; color: #ff8a5c; margin: 4px 0; }
+/* up-next 3-song ticker */
+.up-next-bar { position: absolute; left: 12px; right: 12px; top: 12px; display: flex; gap: 8px; align-items: center;
+  padding: 7px 14px; border-radius: 999px; background: rgba(10, 14, 20, 0.78);
+  border: 1px solid rgba(255, 196, 92, 0.35); font-size: clamp(0.85rem, 1.5vw, 1.05rem);
+  pointer-events: none; z-index: 11; overflow: hidden; }
+.up-next-bar b { color: #ffc45c; white-space: nowrap; }
+.up-next-bar span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: #e7ecf5; }
+.up-next-caption { color: #ffd166; flex: 1; text-align: right; }

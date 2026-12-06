@@ -8,7 +8,7 @@ import MicMeter from './MicMeter.js';
 import Idle from '../../Idle.js';
 import { REACTIONS } from '../../../lib/effects.js';
 import { INTERMISSION_OPTIONS, intermissionBadge } from '../../../lib/intermission.js';
-import { formatDuration, formatHistoryText, parseVideoId } from '../../../lib/queue.js';
+import { formatDuration, formatHistoryText, formatUpNextTicker, parseVideoId } from '../../../lib/queue.js';
 import { QUICK_PICKS, pushRecentSearch } from '../../../lib/picks.js';
 import { mapShortcut } from '../../../lib/shortcuts.js';
 import { THEMES } from '../../../lib/themes.js';
@@ -426,6 +426,11 @@ export default function Room({ params }) {
               </div>
             ) : !state.playing && <Idle text="สแกน QR แล้วส่งเพลงแรกได้เลย" />}
             <LyricsOverlay title={state.playing?.title} enabled={showLyrics} getTime={getPlaybackTime} offset={lyricOffset} />
+            {tv && state.queue.length > 0 && (
+              <div className="up-next-bar" aria-live="polite">
+                <b>คิวถัดไป:</b> <span>{formatUpNextTicker(state.queue, 3)}</span>
+              </div>
+            )}
             <MicMeter
               enabled={micScoring}
               playing={state.playing}

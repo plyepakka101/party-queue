@@ -3,6 +3,7 @@ import { use, useCallback, useEffect, useRef, useState } from 'react';
 import Idle from '../../../Idle.js';
 import StageEffects from '../StageEffects.js';
 import LyricsOverlay from '../LyricsOverlay.js';
+import { formatUpNextTicker } from '../../../../lib/queue.js';
 import { seekTarget } from '../../../../lib/sync.js';
 import { useRoomLive } from '../../../../lib/useRoomLive.js';
 import { useWakeLock } from '../../../../lib/useWakeLock.js';
@@ -96,7 +97,11 @@ export default function Display({ params }) {
       <StageEffects events={state.events} />
       <div className="caption">
         <span>{state.playing ? `♪ ${state.playing.title} (${state.playing.nickname})` : `ห้อง ${code}`}</span>
-        <span>{state.queue[0] ? `ถัดไป: ${state.queue[0].title} (${state.queue[0].nickname})` : 'ดับเบิลคลิกแถบนี้เพื่อเต็มจอ'}</span>
+        <span className="up-next-caption">
+          {state.queue.length > 0
+            ? `ถัดไป: ${formatUpNextTicker(state.queue, 3)}`
+            : 'ดับเบิลคลิกแถบนี้เพื่อเต็มจอ'}
+        </span>
         <button
           type="button"
           className={showLyrics ? '' : 'ghost'}
