@@ -9,6 +9,7 @@ import Idle from '../../Idle.js';
 import { REACTIONS } from '../../../lib/effects.js';
 import { INTERMISSION_OPTIONS, intermissionBadge } from '../../../lib/intermission.js';
 import { formatDuration, formatHistoryText, formatUpNextTicker, parseVideoId } from '../../../lib/queue.js';
+import { computePartyRecap, renderRecapPng } from '../../../lib/recap.js';
 import { QUICK_PICKS, pushRecentSearch } from '../../../lib/picks.js';
 import { mapShortcut } from '../../../lib/shortcuts.js';
 import { THEMES } from '../../../lib/themes.js';
@@ -271,7 +272,7 @@ export default function Room({ params }) {
     action: 'settings',
     hostToken: admin,
     ...settings,
-    [key]: ['locked', 'autoDj', 'requireApproval'].includes(key)
+    [key]: ['locked', 'autoDj', 'requireApproval', 'mysteryMode'].includes(key)
       ? Boolean(value)
       : key === 'theme' || key === 'roomPin'
         ? value
@@ -398,6 +399,17 @@ export default function Room({ params }) {
     URL.revokeObjectURL(url);
   }
 
+  function downloadRecapCard() {
+    const recap = computePartyRecap(code, history, state.playing);
+    if (!recap.totalSongs) return;
+    const png = renderRecapPng(recap);
+    const a = document.createElement('a');
+    a.href = png;
+    a.download = `party-recap-${code}.png`;
+    a.click();
+    setMessage('ดาวน์โหลดการ์ดสรุปปาร์ตี้แล้ว');
+  }
+
   async function search(query, forceYoutube = false) {
     setMessage('');
     const videoId = parseVideoId(query);
@@ -459,6 +471,7 @@ export default function Room({ params }) {
         {settings?.autoDj && <span className="chip">🎧 Auto-DJ</span>}
         {settings?.requireApproval && <span className="chip">✅ รออนุมัติ</span>}
         {settings?.hasPin && <span className="chip">🔐 PIN{admin && pin ? `: ${pin}` : ''}</span>}
+        {settings?.mysteryMode && <span className="chip">🎲 เพลงปริศนา</span>}
         {settings?.locked && <span className="chip">🔒 ปิดรับคิว</span>}
       </header>
 
@@ -477,7 +490,7 @@ export default function Room({ params }) {
             {!state.playing && intermissionLeft !== null && state.queue[0] ? (
               <div className="intermission-card" role="status">
                 <span className="intermission-kicker">🎤 เตรียมถือไมค์! คิวถัดไป</span>
-                <strong>{state.queue[0].title}</strong>
+                <strong>{settings?.mysteryMode ? '??? เพลงปริศนา' : state.queue[0].title}</strong>
                 <p>ขอโดย: <b>{state.queue[0].nickname}</b></p>
                 <div className="intermission-count">
                   {intermissionLeft === -1 ? '⏸ รอเจ้าของห้องกดเริ่ม' : `เริ่มใน ${intermissionLeft} วินาที`}
@@ -488,7 +501,7 @@ export default function Room({ params }) {
             <LyricsOverlay title={state.playing?.title} enabled={showLyrics} getTime={getPlaybackTime} offset={lyricOffset} />
             {tv && state.queue.length > 0 && (
               <div className="up-next-bar" aria-live="polite">
-                <b>คิวถัดไป:</b> <span>{formatUpNextTicker(state.queue, 3)}</span>
+                <b>คิวถัดไป:</b> <span>{formatUpNextTicker(state.queue, 3, Boolean(settings?.mysteryMode))}</span>
               </div>
             )}
             <MicMeter
@@ -630,6 +643,10 @@ export default function Room({ params }) {
                 <button type="submit">เปลี่ยน PIN</button>
               </form>
             )}
+            <label className="row">
+              <span>🎲 โหมดเพลงปริศนา (ซ่อนชื่อเพลงในคิว)</span>
+              <input type="checkbox" checked={Boolean(settings.mysteryMode)} onChange={(e) => setting('mysteryMode', e.target.checked)} />
+            </label>
             <label className="row">
               <span>🎨 ธีมสีห้อง</span>
               <select value={settings.theme ?? 'default'} onChange={(e) => setting('theme', e.target.value)}>
@@ -780,10 +797,11 @@ export default function Room({ params }) {
         {state.queue.map((item, i) => {
           const votes = Array.isArray(item.upvotes) ? item.upvotes : [];
           const upvoted = votes.includes(userId.current);
+          const hidden = Boolean(settings?.mysteryMode);
           return (
             <div className="row queued" key={item.id}>
               <span>
-                {i + 1}. {item.priority > 0 ? '📌 ' : ''}{item.title} <small>{item.nickname}</small>
+                {i + 1}. {item.priority > 0 ? '📌 ' : ''}{hidden ? '🎲 ??? เพลงปริศนา' : item.title} <small>{item.nickname}</small>
               </span>
               <button
                 type="button"
@@ -793,7 +811,7 @@ export default function Room({ params }) {
               >
                 👍{votes.length > 0 ? ` ${votes.length}` : ''}
               </button>
-              {star(item.video_id, item.title)}
+              {!hidden && star(item.video_id, item.title)}
               {admin && i > 0 && (
                 <button
                   type="button"
@@ -864,6 +882,7 @@ export default function Room({ params }) {
             <div className="row wrap">
               <button type="button" className="ghost" onClick={copyHistory}>📋 คัดลอก</button>
               <button type="button" className="ghost" onClick={exportHistory}>📥 .TXT</button>
+              <button type="button" onClick={downloadRecapCard}>📸 การ์ดสรุปปาร์ตี้</button>
             </div>
             {history.map((item, i) => (
               <div className="row" key={item.id}>

@@ -48,6 +48,7 @@ export async function GET(_req, { params }) {
     autoDj: Boolean(room.auto_dj),
     requireApproval: Boolean(room.require_approval),
     hasPin: Boolean(room.room_pin),
+    mysteryMode: Boolean(room.mystery_mode),
     locked: Boolean(room.locked),
     theme: isValidTheme(room.theme) ? room.theme : 'default',
   };
@@ -255,6 +256,7 @@ export async function POST(req, { params }) {
       if (cleanPin && !/^\d{4}$/.test(cleanPin)) return fail('รหัส PIN ต้องเป็นตัวเลข 4 หลัก');
       patch.room_pin = cleanPin || null;
     }
+    if (body.mysteryMode !== undefined) patch.mystery_mode = Boolean(body.mysteryMode);
     if (body.locked !== undefined) patch.locked = Boolean(body.locked);
     if (body.theme !== undefined && isValidTheme(body.theme)) patch.theme = body.theme;
     check(await db().from('rooms').update(patch).eq('code', code));

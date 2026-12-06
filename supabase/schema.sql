@@ -8,6 +8,7 @@ create table rooms (
   auto_dj boolean not null default false,
   require_approval boolean not null default false,
   room_pin text,                        -- optional 4-digit PIN (null = disabled)
+  mystery_mode boolean not null default false,
   locked boolean not null default false,
   theme text not null default 'default',
   banned_users text[] not null default '{}',

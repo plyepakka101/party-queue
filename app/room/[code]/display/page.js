@@ -86,7 +86,7 @@ export default function Display({ params }) {
       {!state.playing && state.queue[0] && state.settings?.intermission !== 0 ? (
         <div className="intermission-card" role="status">
           <span className="intermission-kicker">🎤 เตรียมถือไมค์! คิวถัดไป</span>
-          <strong>{state.queue[0].title}</strong>
+          <strong>{state.settings?.mysteryMode ? '??? เพลงปริศนา' : state.queue[0].title}</strong>
           <p>ขอโดย: <b>{state.queue[0].nickname}</b></p>
           <div className="intermission-count">
             {state.settings?.intermission === -1 ? '⏸ รอเจ้าของห้องกดเริ่ม' : 'กำลังจะเริ่มเล่น...'}
@@ -99,7 +99,7 @@ export default function Display({ params }) {
         <span>{state.playing ? `♪ ${state.playing.title} (${state.playing.nickname})` : `ห้อง ${code}`}</span>
         <span className="up-next-caption">
           {state.queue.length > 0
-            ? `ถัดไป: ${formatUpNextTicker(state.queue, 3)}`
+            ? `ถัดไป: ${formatUpNextTicker(state.queue, 3, Boolean(state.settings?.mysteryMode))}`
             : 'ดับเบิลคลิกแถบนี้เพื่อเต็มจอ'}
         </span>
         <button
