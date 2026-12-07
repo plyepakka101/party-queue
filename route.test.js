@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 
 const fake = `
-const t = globalThis.tables = { rooms: [], queue_items: [], skip_votes: [], room_events: [], songs: [] };
+const t = globalThis.tables = { rooms: [], queue_items: [], skip_votes: [], room_events: [], songs: [], user_songs: [] };
 let id = 0;
 export const check = (r) => r.data;
 export const db = () => ({ from(name) {
@@ -64,7 +64,7 @@ test('per-user limit and vote skip', async () => {
 
   assert.equal((await post({ action: 'settings', maxPerUser: 0, skipVotes: 5 })).status, 403);
   await post({ action: 'settings', hostToken: 'h', maxPerUser: 99, skipVotes: 0 });
-  assert.deepEqual((await get()).settings, { maxPerUser: 10, skipVotes: 1, maxDuration: 0, intermission: 0, autoDj: false, requireApproval: false, hasPin: false, mysteryMode: false, locked: false, theme: 'default' });
+  assert.deepEqual((await get()).settings, { maxPerUser: 10, skipVotes: 1, maxDuration: 0, intermission: 0, autoDj: false, requireApproval: false, hasPin: false, mysteryMode: false, libraryMode: 'shared', locked: false, theme: 'default' });
 });
 
 test('remote control needs the owner token and counts each command', async () => {

@@ -3,6 +3,12 @@ import { REMOTE_COMMANDS } from '../../../../lib/audio.js';
 import { REACTIONS, sanitizeMessage } from '../../../../lib/effects.js';
 import { normalizeIntermission } from '../../../../lib/intermission.js';
 import { pickAutoDjSong, recordSong } from '../../../../lib/library.js';
+import {
+  normalizeLibraryMode,
+  normalizeProfileCode,
+  queryScopedLibrary,
+  recordUserSong,
+} from '../../../../lib/profile.js';
 import { fairOrder, parseVideoId } from '../../../../lib/queue.js';
 import { broadcastRoomUpdate } from '../../../../lib/realtime.js';
 import { isValidTheme } from '../../../../lib/themes.js';
@@ -49,6 +55,7 @@ export async function GET(_req, { params }) {
     requireApproval: Boolean(room.require_approval),
     hasPin: Boolean(room.room_pin),
     mysteryMode: Boolean(room.mystery_mode),
+    libraryMode: normalizeLibraryMode(room.library_mode),
     locked: Boolean(room.locked),
     theme: isValidTheme(room.theme) ? room.theme : 'default',
   };
@@ -135,6 +142,9 @@ export async function POST(req, { params }) {
     }));
     if (!needsApproval) {
       await recordSong(db(), { videoId, title: title.slice(0, 200), duration });
+      if (body.profileId) {
+        await recordUserSong(db(), { profileId: body.profileId, videoId, title: title.slice(0, 200), duration });
+      }
       return okAndNotify(code, 'add');
     }
     broadcastRoomUpdate(code, { action: 'pending' });
@@ -199,12 +209,19 @@ export async function POST(req, { params }) {
       check(await db().from('queue_items').update({ status: 'playing' }).eq('id', state.queue[0].id));
     } else if (!body.pauseNext && !state.queue.length && state.room.auto_dj) {
       try {
-        const libRes = await db().from('songs').select();
+        const mode = normalizeLibraryMode(state.room.library_mode);
+        const scoped = await queryScopedLibrary(db(), {
+          mode,
+          roomCode: code,
+          profileId: state.room.owner_profile,
+          limit: 100,
+        });
+        const libRows = scoped.map((s) => ({ video_id: s.videoId, title: s.title, duration: s.duration ?? 0 }));
         const recentIds = [
           ...(state.playing ? [state.playing.video_id] : []),
           ...state.history.slice(0, 10).map((h) => h.video_id),
         ];
-        const picked = pickAutoDjSong(libRes?.data ?? [], recentIds, state.room.max_duration ?? 0);
+        const picked = pickAutoDjSong(libRows, recentIds, state.room.max_duration ?? 0);
         if (picked) {
           check(await db().from('queue_items').insert({
             room_code: code,
@@ -257,6 +274,11 @@ export async function POST(req, { params }) {
       patch.room_pin = cleanPin || null;
     }
     if (body.mysteryMode !== undefined) patch.mystery_mode = Boolean(body.mysteryMode);
+    if (body.libraryMode !== undefined) patch.library_mode = normalizeLibraryMode(body.libraryMode);
+    if (body.ownerProfile !== undefined) {
+      const pid = normalizeProfileCode(body.ownerProfile);
+      if (pid) patch.owner_profile = pid;
+    }
     if (body.locked !== undefined) patch.locked = Boolean(body.locked);
     if (body.theme !== undefined && isValidTheme(body.theme)) patch.theme = body.theme;
     check(await db().from('rooms').update(patch).eq('code', code));
@@ -323,6 +345,7 @@ export async function POST(req, { params }) {
       if (!videoId || !title) { skipped += 1; continue; }
 
       await recordSong(db(), { videoId, title, duration });
+      if (body.profileId) await recordUserSong(db(), { profileId: body.profileId, videoId, title, duration });
 
       if (mode === 'library') {
         added += 1;

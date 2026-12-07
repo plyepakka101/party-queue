@@ -18,6 +18,7 @@ import {
 } from '../../../lib/queue.js';
 import { computePartyRecap, renderRecapPng } from '../../../lib/recap.js';
 import { QUICK_PICKS, pushRecentSearch } from '../../../lib/picks.js';
+import { LIBRARY_MODES, generateProfileCode, normalizeProfileCode } from '../../../lib/profile.js';
 import { mapShortcut } from '../../../lib/shortcuts.js';
 import { THEMES } from '../../../lib/themes.js';
 import { useRoomLive } from '../../../lib/useRoomLive.js';
@@ -59,6 +60,8 @@ export default function Room({ params }) {
   const [pin, setPin] = useState('');
   const [pinInput, setPinInput] = useState('');
   const [pinUnlocked, setPinUnlocked] = useState(false);
+  const [profileId, setProfileId] = useState('');
+  const [profileInput, setProfileInput] = useState('');
   const [audio, setAudio] = useState({ volume: 100, muted: false });
   const wakeLock = useWakeLock(false);
   const controls = useRef(null);
@@ -114,6 +117,15 @@ export default function Room({ params }) {
     return next();
   }, [state.settings?.intermission, state.queue.length, send, admin, next]);
 
+  const loadLibrary = useCallback((pid) => {
+    const q = new URLSearchParams({ limit: '30', room: code });
+    if (pid) q.set('profile', pid);
+    fetch(`/api/songs?${q.toString()}`)
+      .then((r) => r.json())
+      .then((d) => setLibrary(d.results ?? []))
+      .catch(() => {});
+  }, [code]);
+
   useEffect(() => {
     userId.current = localStorage.getItem('userId') || Math.random().toString(36).slice(2);
     localStorage.setItem('userId', userId.current);
@@ -134,10 +146,18 @@ export default function Room({ params }) {
       setPinInput(savedPin);
       setPinUnlocked(true);
     }
+    let pid = normalizeProfileCode(localStorage.getItem('profileId'));
+    if (!pid) {
+      pid = generateProfileCode();
+      localStorage.setItem('profileId', pid);
+    }
+    setProfileId(pid);
     setCanListen(Boolean(window.SpeechRecognition || window.webkitSpeechRecognition));
     setAutoFade(localStorage.getItem('autoFade') !== '0');
     setShowLyrics(localStorage.getItem('showLyrics') === '1');
-    try { setFavorites(JSON.parse(localStorage.getItem('favorites')) ?? []); } catch {}
+    let localFavs = [];
+    try { localFavs = JSON.parse(localStorage.getItem('favorites')) ?? []; } catch {}
+    setFavorites(localFavs);
     try { setRecent(JSON.parse(localStorage.getItem('recentSearches')) ?? []); } catch {}
     QRCode.toDataURL(`${window.location.origin}/room/${code}`, { margin: 1, width: 320 }).then(setQr);
     if (savedHost) {
@@ -145,12 +165,26 @@ export default function Room({ params }) {
       QRCode.toDataURL(remoteLink, { margin: 1, width: 320 }).then(setRemoteQr);
     }
     refresh();
-    fetch('/api/songs?limit=30')
-      .then((r) => r.json())
-      .then((d) => setLibrary(d.results ?? []))
+    loadLibrary(pid);
+    // sync personal favorites from database (and push local ones on first migration)
+    fetch(`/api/profile?id=${encodeURIComponent(pid)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!d) return;
+        if (d.favorites?.length) {
+          setFavorites(d.favorites);
+          localStorage.setItem('favorites', JSON.stringify(d.favorites));
+        } else if (localFavs.length) {
+          fetch('/api/profile', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'sync-local', profileId: pid, favorites: localFavs }),
+          }).catch(() => {});
+        }
+      })
       .catch(() => {});
     return () => clearTimeout(toastTimer.current);
-  }, [code, refresh]);
+  }, [code, refresh, loadLibrary]);
 
   const live = useRoomLive(code, refresh, { fast: Boolean(hostToken) });
 
@@ -233,26 +267,73 @@ export default function Room({ params }) {
   }
 
   async function add(videoId, title, duration) {
-    const data = await send({ action: 'add', videoId, title, duration, userId: userId.current, nickname, hostToken: admin });
+    const data = await send({
+      action: 'add',
+      videoId,
+      title,
+      duration,
+      userId: userId.current,
+      profileId,
+      nickname,
+      hostToken: admin,
+    });
     if (data) {
       setText('');
       setResults([]);
       setSearchSource('');
       notify(data.message ?? 'เพิ่มเข้าคิวแล้ว');
-      fetch('/api/songs?limit=30')
-        .then((r) => r.json())
-        .then((d) => setLibrary(d.results ?? []))
-        .catch(() => {});
+      loadLibrary(profileId);
     }
   }
 
-  // favorites are kept on this device only, no account needed
-  function toggleFavorite(videoId, title) {
+  // favorites sync to database under profileId so they follow across devices
+  function toggleFavorite(videoId, title, duration) {
     const list = favorites.some((f) => f.videoId === videoId)
       ? favorites.filter((f) => f.videoId !== videoId)
-      : [...favorites, { videoId, title }];
+      : [...favorites, { videoId, title, ...(duration ? { duration } : {}) }];
     setFavorites(list);
     localStorage.setItem('favorites', JSON.stringify(list));
+    if (profileId) {
+      fetch('/api/profile', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'favorite', profileId, videoId, title, duration }),
+      }).catch(() => {});
+    }
+  }
+
+  async function switchProfileInRoom(e) {
+    e.preventDefault();
+    const pid = normalizeProfileCode(profileInput);
+    if (!pid) return notify('รหัสโปรไฟล์ต้องมีตัวอักษร/ตัวเลขอย่างน้อย 4 ตัว', 'error');
+    const res = await fetch(`/api/profile?id=${encodeURIComponent(pid)}`).catch(() => null);
+    const data = await res?.json().catch(() => null);
+    if (!res?.ok || !data) return notify('โหลดโปรไฟล์ไม่สำเร็จ', 'error');
+    localStorage.setItem('profileId', pid);
+    localStorage.setItem('favorites', JSON.stringify(data.favorites ?? []));
+    setProfileId(pid);
+    setProfileInput('');
+    setFavorites(data.favorites ?? []);
+    loadLibrary(pid);
+    notify(`ย้ายโปรไฟล์ ${pid} แล้ว (เพลงโปรด ${data.favorites?.length ?? 0} เพลง)`);
+  }
+
+  function startFreshProfileInRoom() {
+    const fresh = generateProfileCode();
+    localStorage.setItem('profileId', fresh);
+    localStorage.setItem('favorites', '[]');
+    setProfileId(fresh);
+    setFavorites([]);
+    loadLibrary(fresh);
+    notify(`เริ่มโปรไฟล์ใหม่ (${fresh}) โดยไม่มีเพลงเดิมแล้ว`);
+  }
+
+  async function copyProfileCode() {
+    if (!profileId) return;
+    try {
+      await navigator.clipboard.writeText(profileId);
+      notify(`คัดลอกรหัสโปรไฟล์ ${profileId} แล้ว`);
+    } catch {}
   }
   const star = (videoId, title) => (
     <button type="button" className="ghost icon-btn" aria-label="เพลงโปรด" onClick={() => toggleFavorite(videoId, title)}>
@@ -287,11 +368,15 @@ export default function Room({ params }) {
     action: 'settings',
     hostToken: admin,
     ...settings,
+    ...(key === 'libraryMode' && profileId ? { ownerProfile: profileId } : {}),
     [key]: ['locked', 'autoDj', 'requireApproval', 'mysteryMode'].includes(key)
       ? Boolean(value)
-      : key === 'theme' || key === 'roomPin'
+      : ['theme', 'roomPin', 'libraryMode'].includes(key)
         ? value
         : Number(value),
+  }).then((ok) => {
+    if (ok && key === 'libraryMode') loadLibrary(profileId);
+    return ok;
   });
 
   async function toggleRoomPin(enabled) {
@@ -443,6 +528,7 @@ export default function Room({ params }) {
         mode,
         items: data.results,
         userId: userId.current,
+        profileId,
         nickname,
       });
       if (out) {
@@ -450,10 +536,7 @@ export default function Room({ params }) {
         setText('');
         const label = mode === 'library' ? 'เก็บเข้าคลังเพลงแล้ว' : 'เพิ่มเข้าคิวแล้ว';
         notify(`นำเข้า ${out.added} เพลง (${label}${out.skipped ? `, ข้าม ${out.skipped}` : ''})`);
-        fetch('/api/songs?limit=30')
-          .then((r) => r.json())
-          .then((d) => setLibrary(d.results ?? []))
-          .catch(() => {});
+        loadLibrary(profileId);
       }
     } finally {
       setImporting(false);
@@ -473,7 +556,8 @@ export default function Room({ params }) {
       return nextList;
     });
     const qParam = encodeURIComponent(karaoke ? `${trimmed} คาราโอเกะ` : trimmed);
-    const res = await fetch(`/api/search?q=${qParam}${forceYoutube ? '&force=1' : ''}`);
+    const extra = `&room=${encodeURIComponent(code)}${profileId ? `&profile=${encodeURIComponent(profileId)}` : ''}${forceYoutube ? '&force=1' : ''}`;
+    const res = await fetch(`/api/search?q=${qParam}${extra}`);
     const data = await res.json().catch(() => ({}));
     setResults(data.results ?? []);
     setSearchSource(data.source ?? '');
@@ -772,6 +856,12 @@ export default function Room({ params }) {
                 <span>🎨 ธีมสีห้อง</span>
                 <select value={settings.theme ?? 'default'} onChange={(e) => setting('theme', e.target.value)}>
                   {THEMES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+                </select>
+              </label>
+              <label className="row">
+                <span>📚 แหล่งคลังเพลงของห้อง</span>
+                <select value={settings.libraryMode ?? 'shared'} onChange={(e) => setting('libraryMode', e.target.value)}>
+                  {LIBRARY_MODES.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
                 </select>
               </label>
             </div>
@@ -1090,8 +1180,24 @@ export default function Room({ params }) {
 
         {!tv && activeTab === 'favorites' && (
           <div className="tab-pane">
+            <div className="settings-box" style={{ marginBottom: 10 }}>
+              <div className="row wrap" style={{ margin: 0 }}>
+                <small>🔑 โปรไฟล์ซิงก์ข้ามเครื่อง: <b>{profileId || '—'}</b></small>
+                <button type="button" className="ghost icon-btn" onClick={copyProfileCode}>📋 คัดลอก</button>
+                <button type="button" className="ghost icon-btn" onClick={startFreshProfileInRoom}>🆕 เริ่มใหม่</button>
+              </div>
+              <form className="row" onSubmit={switchProfileInRoom} style={{ marginTop: 8, marginBottom: 0 }}>
+                <input
+                  value={profileInput}
+                  maxLength={16}
+                  onChange={(e) => setProfileInput(e.target.value.trim().toUpperCase())}
+                  placeholder="กรอกรหัสโปรไฟล์จากเครื่องเดิม..."
+                />
+                <button type="submit">📲 โหลดเพลง</button>
+              </form>
+            </div>
             {favorites.length === 0 && (
-              <p className="empty-hint">ยังไม่มีเพลงโปรด — กด ☆ ข้างชื่อเพลงเพื่อบันทึกเก็บไว้ในเครื่อง</p>
+              <p className="empty-hint">ยังไม่มีเพลงโปรด — กด ☆ ข้างชื่อเพลงเพื่อบันทึกเก็บไว้และซิงก์ข้ามเครื่อง</p>
             )}
             {favorites.map((f) => (
               <div className="song-card" key={f.videoId}>

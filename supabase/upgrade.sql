@@ -7,6 +7,8 @@ alter table rooms add column if not exists auto_dj boolean not null default fals
 alter table rooms add column if not exists require_approval boolean not null default false;
 alter table rooms add column if not exists room_pin text;
 alter table rooms add column if not exists mystery_mode boolean not null default false;
+alter table rooms add column if not exists owner_profile text;
+alter table rooms add column if not exists library_mode text not null default 'shared' check (library_mode in ('shared','profile','room'));
 alter table rooms add column if not exists locked boolean not null default false;
 alter table rooms add column if not exists theme text not null default 'default';
 alter table rooms add column if not exists banned_users text[] not null default '{}';
@@ -48,5 +50,18 @@ create table if not exists songs (
 create index if not exists songs_play_count_idx on songs (play_count desc, last_played_at desc);
 alter table songs enable row level security;
 
+create table if not exists user_songs (
+  profile_id text not null,
+  video_id text not null,
+  title text not null,
+  duration int,
+  is_favorite boolean not null default false,
+  play_count int not null default 1,
+  updated_at timestamptz not null default now(),
+  primary key (profile_id, video_id)
+);
+create index if not exists user_songs_profile_idx on user_songs (profile_id, updated_at desc);
+alter table user_songs enable row level security;
+
 -- the server (service role) needs table privileges; anon and authenticated get none
-grant select, insert, update, delete on rooms, queue_items, skip_votes, room_events, songs to service_role;
+grant select, insert, update, delete on rooms, queue_items, skip_votes, room_events, songs, user_songs to service_role;

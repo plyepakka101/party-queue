@@ -9,6 +9,8 @@ create table rooms (
   require_approval boolean not null default false,
   room_pin text,                        -- optional 4-digit PIN (null = disabled)
   mystery_mode boolean not null default false,
+  owner_profile text,
+  library_mode text not null default 'shared' check (library_mode in ('shared','profile','room')),
   locked boolean not null default false,
   theme text not null default 'default',
   banned_users text[] not null default '{}',
@@ -60,12 +62,25 @@ create table songs (
 );
 create index on songs (play_count desc, last_played_at desc);
 
+create table user_songs (
+  profile_id text not null,
+  video_id text not null,
+  title text not null,
+  duration int,
+  is_favorite boolean not null default false,
+  play_count int not null default 1,
+  updated_at timestamptz not null default now(),
+  primary key (profile_id, video_id)
+);
+create index on user_songs (profile_id, updated_at desc);
+
 -- RLS on with no policies: only the server (service role key) can access
 alter table rooms enable row level security;
 alter table queue_items enable row level security;
 alter table skip_votes enable row level security;
 alter table room_events enable row level security;
 alter table songs enable row level security;
+alter table user_songs enable row level security;
 
 -- the server (service role) needs table privileges; anon and authenticated get none
-grant select, insert, update, delete on rooms, queue_items, skip_votes, room_events, songs to service_role;
+grant select, insert, update, delete on rooms, queue_items, skip_votes, room_events, songs, user_songs to service_role;
