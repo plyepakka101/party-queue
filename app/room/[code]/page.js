@@ -8,6 +8,7 @@ import MicMeter from './MicMeter.js';
 import Idle from '../../Idle.js';
 import { REACTIONS } from '../../../lib/effects.js';
 import { INTERMISSION_OPTIONS, intermissionBadge } from '../../../lib/intermission.js';
+import { qualityBadge } from '../../../lib/library.js';
 import {
   formatDuration,
   formatHistoryText,
@@ -62,6 +63,7 @@ export default function Room({ params }) {
   const [pinUnlocked, setPinUnlocked] = useState(false);
   const [profileId, setProfileId] = useState('');
   const [profileInput, setProfileInput] = useState('');
+  const [rated, setRated] = useState({});
   const [audio, setAudio] = useState({ volume: 100, muted: false });
   const wakeLock = useWakeLock(false);
   const controls = useRef(null);
@@ -159,6 +161,7 @@ export default function Room({ params }) {
     try { localFavs = JSON.parse(localStorage.getItem('favorites')) ?? []; } catch {}
     setFavorites(localFavs);
     try { setRecent(JSON.parse(localStorage.getItem('recentSearches')) ?? []); } catch {}
+    try { setRated(JSON.parse(localStorage.getItem('ratedSongs')) ?? {}); } catch {}
     QRCode.toDataURL(`${window.location.origin}/room/${code}`, { margin: 1, width: 320 }).then(setQr);
     if (savedHost) {
       const remoteLink = `${window.location.origin}/room/${code}#remote=${savedHost}`;
@@ -326,6 +329,22 @@ export default function Room({ params }) {
     setFavorites([]);
     loadLibrary(fresh);
     notify(`เริ่มโปรไฟล์ใหม่ (${fresh}) โดยไม่มีเพลงเดิมแล้ว`);
+  }
+
+  async function rateTrack(videoId, title, rating) {
+    if (!videoId || rated[videoId]) return;
+    const res = await fetch('/api/songs', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'rate', videoId, title, rating }),
+    }).catch(() => null);
+    if (res?.ok) {
+      const nextRated = { ...rated, [videoId]: rating };
+      setRated(nextRated);
+      localStorage.setItem('ratedSongs', JSON.stringify(nextRated));
+      notify(rating === 'good' ? 'ให้คะแนน 👍 คลิปคาราโอเกะดีแล้ว!' : 'แจ้ง 👎 คลิปมีปัญหาแล้ว ขอบคุณครับ');
+      loadLibrary(profileId);
+    }
   }
 
   async function copyProfileCode() {
@@ -687,14 +706,34 @@ export default function Room({ params }) {
             {state.playing && <small>🎤 {state.playing.nickname}</small>}
           </div>
           {state.playing && settings && (
-            <button
-              type="button"
-              className="ghost"
-              disabled={voted}
-              onClick={() => send({ action: 'vote', userId: userId.current, currentId: state.playing.id })}
-            >
-              {voted ? 'โหวตแล้ว' : '🙅 ข้าม'} ({voters.length}/{settings.skipVotes})
-            </button>
+            <div className="song-actions">
+              <button
+                type="button"
+                className={`${rated[state.playing.video_id] === 'good' ? '' : 'ghost'} icon-btn`}
+                disabled={Boolean(rated[state.playing.video_id])}
+                title="คลิปคาราโอเกะดี"
+                onClick={() => rateTrack(state.playing.video_id, state.playing.title, 'good')}
+              >
+                👍
+              </button>
+              <button
+                type="button"
+                className={`${rated[state.playing.video_id] === 'bad' ? '' : 'ghost'} icon-btn`}
+                disabled={Boolean(rated[state.playing.video_id])}
+                title="แจ้งคลิปมีปัญหา (เสียงร้องดัง/เปิดไม่ได้)"
+                onClick={() => rateTrack(state.playing.video_id, state.playing.title, 'bad')}
+              >
+                👎
+              </button>
+              <button
+                type="button"
+                className="ghost"
+                disabled={voted}
+                onClick={() => send({ action: 'vote', userId: userId.current, currentId: state.playing.id })}
+              >
+                {voted ? 'โหวตแล้ว' : '🙅 ข้าม'} ({voters.length}/{settings.skipVotes})
+              </button>
+            </div>
           )}
         </div>
 
@@ -998,7 +1037,10 @@ export default function Room({ params }) {
                   <img className="thumb" src={thumbUrl(r.videoId)} alt="" />
                   <div className="song-info">
                     <div className="song-title">{r.title}</div>
-                    {r.duration ? <small>⏱️ {formatDuration(r.duration)}</small> : null}
+                    <small>
+                      {r.duration ? `⏱️ ${formatDuration(r.duration)}` : ''}
+                      {qualityBadge(r.goodVotes, r.badVotes) ? ` · ${qualityBadge(r.goodVotes, r.badVotes)}` : ''}
+                    </small>
                   </div>
                   <div className="song-actions">
                     {star(r.videoId, r.title)}
@@ -1163,7 +1205,8 @@ export default function Room({ params }) {
                     <div className="song-title">{s.title}</div>
                     <small>
                       {s.duration ? `⏱️ ${formatDuration(s.duration)}` : ''}
-                      {s.playCount > 1 ? ` · 🔥 เล่นแล้ว ${s.playCount} ครั้ง` : ''}
+                      {s.playCount > 1 ? ` · 🔥 ${s.playCount}` : ''}
+                      {qualityBadge(s.goodVotes, s.badVotes) ? ` · ${qualityBadge(s.goodVotes, s.badVotes)}` : ''}
                     </small>
                   </div>
                   <div className="song-actions">

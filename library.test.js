@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { filterLibrarySongs, pickAutoDjSong, queryLibrarySongs, recordSong } from './lib/library.js';
+import { filterLibrarySongs, pickAutoDjSong, qualityBadge, queryLibrarySongs, rateSong, recordSong } from './lib/library.js';
 
 function fakeClient(initial = []) {
   const rows = initial.map((r) => ({ ...r }));
@@ -67,4 +67,18 @@ test('picks Auto-DJ song avoiding recent repeats and respecting maxDuration', ()
   const pick2 = pickAutoDjSong(rows, ['v1', 'v2'], 300, () => 0);
   assert.equal(pick2.videoId, 'v1');
   assert.equal(pickAutoDjSong([], [], 0), null);
+});
+
+test('rates songs and ranks high-quality karaoke tracks above flagged ones', async () => {
+  const client = fakeClient([
+    { video_id: 'bad11111111', title: 'Song A', play_count: 20, good_votes: 0, bad_votes: 3 },
+    { video_id: 'good2222222', title: 'Song B', play_count: 5, good_votes: 4, bad_votes: 0 },
+  ]);
+  const res = await rateSong(client, { videoId: 'good2222222', title: 'Song B', rating: 'good' });
+  assert.deepEqual(res, { goodVotes: 5, badVotes: 0 });
+  assert.equal(qualityBadge(5, 0), '⭐ 100% (5)');
+  assert.equal(qualityBadge(0, 3), '⚠️ มีแจ้งปัญหา (3)');
+
+  const ranked = filterLibrarySongs(client.rows, 'song');
+  assert.deepEqual(ranked.map((r) => r.videoId), ['good2222222', 'bad11111111']);
 });

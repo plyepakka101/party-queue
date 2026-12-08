@@ -48,6 +48,8 @@ create table if not exists songs (
   last_played_at timestamptz not null default now()
 );
 create index if not exists songs_play_count_idx on songs (play_count desc, last_played_at desc);
+alter table songs add column if not exists good_votes int not null default 0;
+alter table songs add column if not exists bad_votes int not null default 0;
 alter table songs enable row level security;
 
 create table if not exists user_songs (

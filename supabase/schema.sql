@@ -58,6 +58,8 @@ create table songs (
   title text not null,
   duration int,
   play_count int not null default 1,
+  good_votes int not null default 0,
+  bad_votes int not null default 0,
   last_played_at timestamptz not null default now()
 );
 create index on songs (play_count desc, last_played_at desc);
