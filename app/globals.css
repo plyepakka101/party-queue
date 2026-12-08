@@ -122,6 +122,10 @@ body:has(main.tv) .app-banner { display: none; }
 .lyrics-current { font-size: clamp(1.05rem, 2.4vw, 1.65rem); font-weight: 700; color: #ffd166;
   text-shadow: 0 2px 8px rgba(0, 0, 0, 0.7); }
 .lyrics-next { font-size: clamp(0.85rem, 1.7vw, 1.15rem); color: rgba(242, 244, 248, 0.75); }
+.lyrics-overlay.size-sm .lyrics-current { font-size: clamp(0.9rem, 1.8vw, 1.25rem); }
+.lyrics-overlay.size-sm .lyrics-next { font-size: clamp(0.75rem, 1.3vw, 0.95rem); }
+.lyrics-overlay.size-lg .lyrics-current { font-size: clamp(1.4rem, 3.4vw, 2.3rem); }
+.lyrics-overlay.size-lg .lyrics-next { font-size: clamp(1.05rem, 2.2vw, 1.5rem); }
 /* mic live meter & karaoke score card */
 .mic-badge { position: absolute; top: 12px; right: 12px; display: flex; align-items: center; gap: 6px;
   padding: 6px 10px; border-radius: 999px; background: rgba(12, 16, 22, 0.8);

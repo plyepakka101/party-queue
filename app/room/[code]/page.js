@@ -10,6 +10,7 @@ import Idle from '../../Idle.js';
 import { REACTIONS } from '../../../lib/effects.js';
 import { INTERMISSION_OPTIONS, intermissionBadge } from '../../../lib/intermission.js';
 import { qualityBadge } from '../../../lib/library.js';
+import { parseLrc } from '../../../lib/lyrics.js';
 import {
   formatDuration,
   formatHistoryText,
@@ -58,6 +59,9 @@ export default function Room({ params }) {
   const [autoFade, setAutoFade] = useState(true);
   const [showLyrics, setShowLyrics] = useState(false);
   const [lyricOffset, setLyricOffset] = useState(0);
+  const [lyricSize, setLyricSize] = useState('md');
+  const [customLrc, setCustomLrc] = useState(null);
+  const lrcInput = useRef(null);
   const [micScoring, setMicScoring] = useState(false);
   const [intermissionLeft, setIntermissionLeft] = useState(null);
   const [pin, setPin] = useState('');
@@ -162,6 +166,8 @@ export default function Room({ params }) {
     setCanListen(Boolean(window.SpeechRecognition || window.webkitSpeechRecognition));
     setAutoFade(localStorage.getItem('autoFade') !== '0');
     setShowLyrics(localStorage.getItem('showLyrics') === '1');
+    const savedSize = localStorage.getItem('lyricSize');
+    if (['sm', 'md', 'lg'].includes(savedSize)) setLyricSize(savedSize);
     let localFavs = [];
     try { localFavs = JSON.parse(localStorage.getItem('favorites')) ?? []; } catch {}
     setFavorites(localFavs);
@@ -453,6 +459,33 @@ export default function Room({ params }) {
     const nextVal = !showLyrics;
     setShowLyrics(nextVal);
     localStorage.setItem('showLyrics', nextVal ? '1' : '0');
+  }
+
+  // Clear uploaded custom .lrc whenever the playing song changes
+  useEffect(() => {
+    setCustomLrc(null);
+  }, [state.playing?.id]);
+
+  function cycleLyricSize() {
+    const order = ['sm', 'md', 'lg'];
+    const nextSize = order[(order.indexOf(lyricSize) + 1) % order.length];
+    setLyricSize(nextSize);
+    localStorage.setItem('lyricSize', nextSize);
+  }
+
+  async function onLrcFileChange(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const raw = await file.text().catch(() => '');
+    const parsed = parseLrc(raw);
+    if (!parsed.length) {
+      notify('ไม่พบบรรทัดเวลา [mm:ss] ในไฟล์ .LRC นี้', 'error');
+      return;
+    }
+    setCustomLrc(parsed);
+    setShowLyrics(true);
+    notify(`โหลดเนื้อเพลงจาก ${file.name} (${parsed.length} บรรทัด) แล้ว`);
   }
 
   const getPlaybackTime = useCallback(() => status.current?.()?.position ?? null, []);
@@ -790,7 +823,14 @@ export default function Room({ params }) {
                 <button type="button" onClick={next}>▶ เริ่มร้องเลย</button>
               </div>
             ) : !state.playing && <Idle text="สแกน QR แล้วส่งเพลงแรกได้เลย" />}
-            <LyricsOverlay title={state.playing?.title} enabled={showLyrics} getTime={getPlaybackTime} offset={lyricOffset} />
+            <LyricsOverlay
+              title={state.playing?.title}
+              enabled={showLyrics}
+              getTime={getPlaybackTime}
+              offset={lyricOffset}
+              size={lyricSize}
+              customLines={customLrc}
+            />
             {tv && state.queue.length > 0 && (
               <div className="up-next-bar" aria-live="polite">
                 <b>คิวถัดไป:</b> <span>{formatUpNextTicker(state.queue, 3, Boolean(settings?.mysteryMode))}</span>
@@ -886,10 +926,20 @@ export default function Room({ params }) {
             </button>
             {showLyrics && (
               <>
+                <button type="button" className="tool-pill" onClick={cycleLyricSize}>
+                  🔤 ขนาด: {lyricSize === 'sm' ? 'S' : lyricSize === 'lg' ? 'L' : 'M'}
+                </button>
                 <button type="button" className="tool-pill" onClick={() => setLyricOffset((o) => Number((o - 0.5).toFixed(1)))}>⏪ -0.5วิ</button>
                 <button type="button" className="tool-pill" onClick={() => setLyricOffset((o) => Number((o + 0.5).toFixed(1)))}>
                   ⏩ +0.5วิ ({lyricOffset >= 0 ? `+${lyricOffset}` : lyricOffset}s)
                 </button>
+                <button type="button" className={`tool-pill ${customLrc ? 'on' : ''}`} onClick={() => lrcInput.current?.click()}>
+                  📄 {customLrc ? 'เปลี่ยน .LRC' : 'โหลด .LRC'}
+                </button>
+                {customLrc && (
+                  <button type="button" className="tool-pill" onClick={() => setCustomLrc(null)}>✕ ล้าง LRC</button>
+                )}
+                <input ref={lrcInput} type="file" accept=".lrc,.txt" hidden onChange={onLrcFileChange} />
               </>
             )}
             <button type="button" className={`tool-pill ${micScoring ? 'on' : ''}`} onClick={() => setMicScoring((v) => !v)}>

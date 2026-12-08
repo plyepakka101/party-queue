@@ -2,13 +2,24 @@
 import { useEffect, useState } from 'react';
 import { activeLyricLine } from '../../../lib/lyrics.js';
 
-export default function LyricsOverlay({ title, enabled, getTime, offset = 0 }) {
+export default function LyricsOverlay({ title, enabled, getTime, offset = 0, size = 'md', customLines = null }) {
   const [lines, setLines] = useState([]);
   const [statusText, setStatusText] = useState('');
   const [display, setDisplay] = useState({ current: '', next: '' });
 
   useEffect(() => {
-    if (!enabled || !title) {
+    if (!enabled) {
+      setLines([]);
+      setStatusText('');
+      setDisplay({ current: '', next: '' });
+      return;
+    }
+    if (Array.isArray(customLines) && customLines.length > 0) {
+      setLines(customLines);
+      setStatusText('');
+      return;
+    }
+    if (!title) {
       setLines([]);
       setStatusText('');
       setDisplay({ current: '', next: '' });
@@ -28,7 +39,7 @@ export default function LyricsOverlay({ title, enabled, getTime, offset = 0 }) {
           setStatusText('');
         } else {
           setLines([]);
-          setStatusText('ไม่พบเนื้อเพลงซิงก์สำหรับเพลงนี้');
+          setStatusText('ไม่พบเนื้อเพลงซิงก์สำหรับเพลงนี้ (ลองโหลดไฟล์ .LRC เสริมได้)');
         }
       })
       .catch(() => {
@@ -36,7 +47,7 @@ export default function LyricsOverlay({ title, enabled, getTime, offset = 0 }) {
       });
 
     return () => { cancelled = true; };
-  }, [title, enabled]);
+  }, [title, enabled, customLines]);
 
   useEffect(() => {
     if (!enabled || !lines.length) return;
@@ -51,11 +62,11 @@ export default function LyricsOverlay({ title, enabled, getTime, offset = 0 }) {
     return () => clearInterval(timer);
   }, [enabled, lines, getTime, offset]);
 
-  if (!enabled || !title) return null;
+  if (!enabled || (!title && !customLines?.length)) return null;
   if (!display.current && !display.next && !statusText) return null;
 
   return (
-    <div className="lyrics-overlay" aria-live="polite">
+    <div className={`lyrics-overlay size-${size}`} aria-live="polite">
       {display.current && <p className="lyrics-current">{display.current}</p>}
       {display.next && <p className="lyrics-next">{display.next}</p>}
       {!display.current && !display.next && statusText && <p className="lyrics-next">{statusText}</p>}

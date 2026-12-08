@@ -20,6 +20,7 @@ export default function Display({ params }) {
   const [state, setState] = useState({ playing: null, queue: [] });
   const [error, setError] = useState('');
   const [showLyrics, setShowLyrics] = useState(false);
+  const [lyricSize, setLyricSize] = useState('md');
   const [qr, setQr] = useState('');
   const [qrOpen, setQrOpen] = useState(false);
   const wakeLock = useWakeLock(true);
@@ -108,7 +109,7 @@ export default function Display({ params }) {
           </div>
         </div>
       ) : !state.playing && <Idle text={error || `ห้อง ${code} · รอเพลง`} />}
-      <LyricsOverlay title={state.playing?.title} enabled={showLyrics} getTime={getPlaybackTime} />
+      <LyricsOverlay title={state.playing?.title} enabled={showLyrics} getTime={getPlaybackTime} size={lyricSize} />
       <StageEffects events={state.events} />
       {qrOpen && qr && (
         <div className="qr-modal" role="dialog" aria-modal="true" onClick={() => setQrOpen(false)}>
@@ -143,6 +144,20 @@ export default function Display({ params }) {
         >
           {showLyrics ? '📝 เนื้อเพลง: เปิด' : '📝 เนื้อเพลง'}
         </button>
+        {showLyrics && (
+          <button
+            type="button"
+            className="ghost"
+            onClick={(e) => {
+              e.stopPropagation();
+              const order = ['sm', 'md', 'lg'];
+              setLyricSize((cur) => order[(order.indexOf(cur) + 1) % order.length]);
+            }}
+            onDoubleClick={(e) => e.stopPropagation()}
+          >
+            🔤 {lyricSize === 'sm' ? 'S' : lyricSize === 'lg' ? 'L' : 'M'}
+          </button>
+        )}
         {wakeLock.supported && (
           <button
             type="button"
