@@ -568,6 +568,8 @@ export default function Room({ params }) {
       else if (action === 'next') next();
       else if (action === 'vol-up' || action === 'vol-down' || action === 'mute') run(action);
       else if (action === 'tv') toggleTv();
+      else if (action === 'qr') { setQrMode('guest'); setQrZoom((v) => !v); }
+      else if (action === 'close') { setQrZoom(false); setPreview(null); }
       else if (action === 'search') searchInput.current?.focus();
     };
     window.addEventListener('keydown', onKeyDown);
@@ -1043,7 +1045,7 @@ export default function Room({ params }) {
                 </button>
               </div>
               {hostToken && (
-                <p><small>คีย์ลัด: Space เล่น/พัก · End ข้าม · ↑/↓ เสียง · M ปิดเสียง · F โหมดทีวี · / ค้นหา</small></p>
+                <p><small>คีย์ลัด: Space เล่น/พัก · End ข้าม · ↑/↓ เสียง · M ปิดเสียง · F โหมดทีวี · 0 เปิด/ปิด QR · / ค้นหา</small></p>
               )}
             </div>
           </details>

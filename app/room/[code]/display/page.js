@@ -1,9 +1,11 @@
 'use client';
 import { use, useCallback, useEffect, useRef, useState } from 'react';
+import QRCode from 'qrcode';
 import Idle from '../../../Idle.js';
 import StageEffects from '../StageEffects.js';
 import LyricsOverlay from '../LyricsOverlay.js';
 import { formatUpNextTicker } from '../../../../lib/queue.js';
+import { mapShortcut } from '../../../../lib/shortcuts.js';
 import { seekTarget } from '../../../../lib/sync.js';
 import { useRoomLive } from '../../../../lib/useRoomLive.js';
 import { useWakeLock } from '../../../../lib/useWakeLock.js';
@@ -18,8 +20,21 @@ export default function Display({ params }) {
   const [state, setState] = useState({ playing: null, queue: [] });
   const [error, setError] = useState('');
   const [showLyrics, setShowLyrics] = useState(false);
+  const [qr, setQr] = useState('');
+  const [qrOpen, setQrOpen] = useState(false);
   const wakeLock = useWakeLock(true);
   const getPlaybackTime = useCallback(() => player.current?.getCurrentTime?.() ?? null, []);
+
+  useEffect(() => {
+    QRCode.toDataURL(`${window.location.origin}/room/${code}`, { margin: 1, width: 320 }).then(setQr);
+    const onKey = (e) => {
+      const act = mapShortcut(e);
+      if (act === 'qr') { e.preventDefault(); setQrOpen((v) => !v); }
+      else if (act === 'close') setQrOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [code]);
 
   useEffect(() => {
     const create = () => {
@@ -95,6 +110,16 @@ export default function Display({ params }) {
       ) : !state.playing && <Idle text={error || `ห้อง ${code} · รอเพลง`} />}
       <LyricsOverlay title={state.playing?.title} enabled={showLyrics} getTime={getPlaybackTime} />
       <StageEffects events={state.events} />
+      {qrOpen && qr && (
+        <div className="qr-modal" role="dialog" aria-modal="true" onClick={() => setQrOpen(false)}>
+          <div className="qr-modal-card" onClick={(e) => e.stopPropagation()}>
+            <span className="chip">📱 สแกนเพื่อต่อคิวเพลง (กด 0 เพื่อปิด)</span>
+            <h2>รหัสห้อง <b>{code}</b></h2>
+            <img src={qr} alt={`QR ห้อง ${code}`} />
+            <button type="button" onClick={() => setQrOpen(false)}>✕ ปิด</button>
+          </div>
+        </div>
+      )}
       <div className="caption">
         <span>{state.playing ? `♪ ${state.playing.title} (${state.playing.nickname})` : `ห้อง ${code}`}</span>
         <span className="up-next-caption">
@@ -102,6 +127,14 @@ export default function Display({ params }) {
             ? `ถัดไป: ${formatUpNextTicker(state.queue, 3, Boolean(state.settings?.mysteryMode))}`
             : 'ดับเบิลคลิกแถบนี้เพื่อเต็มจอ'}
         </span>
+        <button
+          type="button"
+          className={qrOpen ? '' : 'ghost'}
+          onClick={(e) => { e.stopPropagation(); setQrOpen((v) => !v); }}
+          onDoubleClick={(e) => e.stopPropagation()}
+        >
+          📱 QR (0)
+        </button>
         <button
           type="button"
           className={showLyrics ? '' : 'ghost'}

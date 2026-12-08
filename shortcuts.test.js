@@ -10,6 +10,9 @@ test('maps playback, volume, TV, and search shortcuts', () => {
   assert.equal(mapShortcut({ key: 'ArrowDown', target: { tagName: 'BODY' } }), 'vol-down');
   assert.equal(mapShortcut({ key: 'm', target: { tagName: 'BODY' } }), 'mute');
   assert.equal(mapShortcut({ key: 'f', target: { tagName: 'BODY' } }), 'tv');
+  assert.equal(mapShortcut({ key: '0', target: { tagName: 'BODY' } }), 'qr');
+  assert.equal(mapShortcut({ key: 'q', target: { tagName: 'BODY' } }), 'qr');
+  assert.equal(mapShortcut({ key: 'Escape', target: { tagName: 'BODY' } }), 'close');
   assert.equal(mapShortcut({ key: '/', target: { tagName: 'BODY' } }), 'search');
 });
 
