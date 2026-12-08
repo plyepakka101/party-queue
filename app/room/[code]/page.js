@@ -5,6 +5,7 @@ import Player from './Player.js';
 import StageEffects from './StageEffects.js';
 import LyricsOverlay from './LyricsOverlay.js';
 import MicMeter from './MicMeter.js';
+import MicRecorder from './MicRecorder.js';
 import Idle from '../../Idle.js';
 import { REACTIONS } from '../../../lib/effects.js';
 import { INTERMISSION_OPTIONS, intermissionBadge } from '../../../lib/intermission.js';
@@ -899,6 +900,7 @@ export default function Room({ params }) {
                 💡 จอไม่ดับ
               </button>
             )}
+            <MicRecorder songTitle={state.playing?.title} onNotify={notify} />
           </div>
         )}
 

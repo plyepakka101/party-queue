@@ -184,6 +184,12 @@ body:has([data-theme="midnight"]) { background: #090b0f; }
 .tool-pill { padding: 6px 12px; border-radius: 999px; font-size: 0.85rem; font-weight: 500;
   background: rgba(255, 255, 255, 0.08); color: #cdd6e3; border: 1px solid rgba(255, 255, 255, 0.12); }
 .tool-pill.on { background: rgba(255, 196, 92, 0.22); color: #ffd166; border-color: rgba(255, 196, 92, 0.55); }
+.tool-pill.rec-on { background: rgba(255, 82, 82, 0.25); color: #ff8f8f; border-color: rgba(255, 82, 82, 0.7); }
+.rec-bar { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px;
+  padding: 8px 10px; border-radius: 12px; background: rgba(255, 255, 255, 0.06); }
+.rec-bar audio { flex: 1 1 200px; height: 34px; min-width: 0; }
+.rec-dl { padding: 7px 12px; border-radius: 9px; background: linear-gradient(135deg, #ffc45c, #ff8a5c);
+  color: #111; font-weight: 600; font-size: 0.85rem; text-decoration: none; white-space: nowrap; }
 
 .tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 14px 0 10px;
   padding: 4px; border-radius: 14px; background: rgba(255, 255, 255, 0.05); }
