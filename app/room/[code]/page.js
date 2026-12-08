@@ -45,6 +45,7 @@ export default function Room({ params }) {
   const [qr, setQr] = useState('');
   const [qrMode, setQrMode] = useState('guest');
   const [qrZoom, setQrZoom] = useState(false);
+  const [preview, setPreview] = useState(null);
   const [karaoke, setKaraoke] = useState(false);
   const [favorites, setFavorites] = useState([]);
   const [recent, setRecent] = useState([]);
@@ -637,6 +638,39 @@ export default function Room({ params }) {
         </div>
       )}
 
+      {preview && (
+        <div className="qr-modal" role="dialog" aria-modal="true" onClick={() => setPreview(null)}>
+          <div className="preview-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="row" style={{ marginTop: 0 }}>
+              <strong className="song-title" style={{ flex: 1 }}>{preview.title}</strong>
+              <button type="button" className="ghost icon-btn" aria-label="ปิดตัวอย่าง" onClick={() => setPreview(null)}>✕</button>
+            </div>
+            <div className="preview-frame">
+              <iframe
+                src={`https://www.youtube.com/embed/${preview.videoId}?autoplay=1&rel=0`}
+                title={preview.title}
+                allow="autoplay; encrypted-media; picture-in-picture"
+                allowFullScreen
+              />
+            </div>
+            <div className="row wrap" style={{ justifyContent: 'flex-end', marginBottom: 0 }}>
+              <button type="button" className="ghost" onClick={() => setPreview(null)}>ปิด</button>
+              <button
+                type="button"
+                disabled={settings?.maxDuration > 0 && preview.duration > settings.maxDuration}
+                onClick={() => {
+                  const p = preview;
+                  setPreview(null);
+                  add(p.videoId, p.title, p.duration);
+                }}
+              >
+                ➕ เพิ่มเข้าคิว
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <header className="bar">
         <a className="brand" href="/"><img src="/icon-192.png" alt="" />Party Queue</a>
         <span className="chip">ห้อง <b>{code}</b></span>
@@ -1043,6 +1077,7 @@ export default function Room({ params }) {
                     </small>
                   </div>
                   <div className="song-actions">
+                    <button type="button" className="ghost icon-btn" title="ดูตัวอย่างคลิป" onClick={() => setPreview({ videoId: r.videoId, title: r.title, duration: r.duration })}>👁️</button>
                     {star(r.videoId, r.title)}
                     <button disabled={tooLong} onClick={() => add(r.videoId, r.title, r.duration)}>
                       {tooLong ? 'ยาวเกิน' : 'เพิ่ม'}
@@ -1210,6 +1245,7 @@ export default function Room({ params }) {
                     </small>
                   </div>
                   <div className="song-actions">
+                    <button type="button" className="ghost icon-btn" title="ดูตัวอย่างคลิป" onClick={() => setPreview({ videoId: s.videoId, title: s.title, duration: s.duration })}>👁️</button>
                     {star(s.videoId, s.title)}
                     <button disabled={tooLong} onClick={() => add(s.videoId, s.title, s.duration)}>
                       {tooLong ? 'ยาวเกิน' : 'เพิ่ม'}
@@ -1249,6 +1285,7 @@ export default function Room({ params }) {
                   <div className="song-title">{f.title}</div>
                 </div>
                 <div className="song-actions">
+                  <button type="button" className="ghost icon-btn" title="ดูตัวอย่างคลิป" onClick={() => setPreview({ videoId: f.videoId, title: f.title, duration: f.duration })}>👁️</button>
                   {star(f.videoId, f.title)}
                   <button onClick={() => add(f.videoId, f.title)}>เพิ่ม</button>
                 </div>
@@ -1277,6 +1314,7 @@ export default function Room({ params }) {
                   <small>🎤 {item.nickname}</small>
                 </div>
                 <div className="song-actions">
+                  <button type="button" className="ghost icon-btn" title="ดูตัวอย่างคลิป" onClick={() => setPreview({ videoId: item.video_id, title: item.title })}>👁️</button>
                   {star(item.video_id, item.title)}
                   <button onClick={() => add(item.video_id, item.title)}>เพิ่มอีก</button>
                 </div>
