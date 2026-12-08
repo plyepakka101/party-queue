@@ -1,13 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  deleteUserPlaylist,
   generateProfileCode,
   loadUserProfile,
   normalizeLibraryMode,
   normalizeProfileCode,
   queryScopedLibrary,
   recordUserSong,
+  sanitizePlaylistName,
   toggleUserFavorite,
+  toggleUserPlaylistSong,
 } from './lib/profile.js';
 
 function fakeClient() {
@@ -82,4 +85,31 @@ test('isolates library results by shared, profile, and room modes', async () => 
 
   const emptyRoom = await queryScopedLibrary(client, { mode: 'room', roomCode: 'NEW99' });
   assert.deepEqual(emptyRoom, []);
+});
+
+test('manages multiple named playlists synced per user profile', async () => {
+  const client = fakeClient();
+  assert.equal(sanitizePlaylistName('  ร็อก  มันส์ๆ  '), 'ร็อก มันส์ๆ');
+
+  await toggleUserPlaylistSong(client, {
+    profileId: 'USER01',
+    videoId: 'rock1111111',
+    title: 'แสงสุดท้าย',
+    playlist: 'ร็อกมันส์ๆ',
+  });
+  await toggleUserPlaylistSong(client, {
+    profileId: 'USER01',
+    videoId: 'rock1111111',
+    title: 'แสงสุดท้าย',
+    playlist: 'เพลงฮิต',
+  });
+
+  const p = await loadUserProfile(client, 'USER01');
+  assert.equal(p.playlists.length, 2);
+  assert.equal(p.playlists.find((x) => x.name === 'ร็อกมันส์ๆ').songs.length, 1);
+
+  await deleteUserPlaylist(client, { profileId: 'USER01', playlist: 'ร็อกมันส์ๆ' });
+  const after = await loadUserProfile(client, 'USER01');
+  assert.equal(after.playlists.length, 1);
+  assert.equal(after.playlists[0].name, 'เพลงฮิต');
 });

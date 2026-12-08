@@ -63,6 +63,7 @@ create table if not exists user_songs (
   primary key (profile_id, video_id)
 );
 create index if not exists user_songs_profile_idx on user_songs (profile_id, updated_at desc);
+alter table user_songs add column if not exists playlists text[] not null default '{}';
 alter table user_songs enable row level security;
 
 -- the server (service role) needs table privileges; anon and authenticated get none

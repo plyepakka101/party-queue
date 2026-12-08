@@ -1,9 +1,12 @@
 import { db } from '../../../lib/db.js';
 import {
+  deleteUserPlaylist,
   loadUserProfile,
   normalizeProfileCode,
   recordUserSong,
+  sanitizePlaylistName,
   toggleUserFavorite,
+  toggleUserPlaylistSong,
 } from '../../../lib/profile.js';
 import { parseVideoId } from '../../../lib/queue.js';
 
@@ -28,6 +31,27 @@ export async function POST(req) {
       title: String(body.title ?? '').slice(0, 200),
       duration: body.duration,
     });
+    return Response.json(await loadUserProfile(db(), profileId));
+  }
+
+  if (body.action === 'playlist-toggle') {
+    const videoId = parseVideoId(`https://youtu.be/${body.videoId}`);
+    const playlist = sanitizePlaylistName(body.playlist);
+    if (!videoId || !playlist) return Response.json({ error: 'ข้อมูลเพลย์ลิสต์ไม่ถูกต้อง' }, { status: 400 });
+    await toggleUserPlaylistSong(db(), {
+      profileId,
+      videoId,
+      title: String(body.title ?? '').slice(0, 200),
+      duration: body.duration,
+      playlist,
+    });
+    return Response.json(await loadUserProfile(db(), profileId));
+  }
+
+  if (body.action === 'playlist-delete') {
+    const playlist = sanitizePlaylistName(body.playlist);
+    if (!playlist) return Response.json({ error: 'ชื่อเพลย์ลิสต์ไม่ถูกต้อง' }, { status: 400 });
+    await deleteUserPlaylist(db(), { profileId, playlist });
     return Response.json(await loadUserProfile(db(), profileId));
   }
 

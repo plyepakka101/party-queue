@@ -70,6 +70,7 @@ create table user_songs (
   title text not null,
   duration int,
   is_favorite boolean not null default false,
+  playlists text[] not null default '{}',
   play_count int not null default 1,
   updated_at timestamptz not null default now(),
   primary key (profile_id, video_id)

@@ -64,6 +64,9 @@ export default function Room({ params }) {
   const [pinUnlocked, setPinUnlocked] = useState(false);
   const [profileId, setProfileId] = useState('');
   const [profileInput, setProfileInput] = useState('');
+  const [playlists, setPlaylists] = useState([]);
+  const [selectedPlaylist, setSelectedPlaylist] = useState('');
+  const [newPlaylistName, setNewPlaylistName] = useState('');
   const [rated, setRated] = useState({});
   const [audio, setAudio] = useState({ volume: 100, muted: false });
   const wakeLock = useWakeLock(false);
@@ -175,6 +178,7 @@ export default function Room({ params }) {
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (!d) return;
+        setPlaylists(d.playlists ?? []);
         if (d.favorites?.length) {
           setFavorites(d.favorites);
           localStorage.setItem('favorites', JSON.stringify(d.favorites));
@@ -318,6 +322,8 @@ export default function Room({ params }) {
     setProfileId(pid);
     setProfileInput('');
     setFavorites(data.favorites ?? []);
+    setPlaylists(data.playlists ?? []);
+    setSelectedPlaylist('');
     loadLibrary(pid);
     notify(`ย้ายโปรไฟล์ ${pid} แล้ว (เพลงโปรด ${data.favorites?.length ?? 0} เพลง)`);
   }
@@ -328,8 +334,76 @@ export default function Room({ params }) {
     localStorage.setItem('favorites', '[]');
     setProfileId(fresh);
     setFavorites([]);
+    setPlaylists([]);
+    setSelectedPlaylist('');
     loadLibrary(fresh);
     notify(`เริ่มโปรไฟล์ใหม่ (${fresh}) โดยไม่มีเพลงเดิมแล้ว`);
+  }
+
+  async function toggleSongInPlaylist(videoId, title, duration, playlistName) {
+    const clean = String(playlistName ?? '').trim();
+    if (!profileId || !clean) return;
+    const res = await fetch('/api/profile', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'playlist-toggle', profileId, videoId, title, duration, playlist: clean }),
+    }).catch(() => null);
+    const data = await res?.json().catch(() => null);
+    if (res?.ok && data) {
+      setPlaylists(data.playlists ?? []);
+      if (data.favorites) {
+        setFavorites(data.favorites);
+        localStorage.setItem('favorites', JSON.stringify(data.favorites));
+      }
+      notify(`อัปเดตเพลย์ลิสต์ "${clean}" แล้ว`);
+    }
+  }
+
+  async function removePlaylist(name) {
+    if (!profileId || !name || !window.confirm(`ลบเพลย์ลิสต์ "${name}"?`)) return;
+    const res = await fetch('/api/profile', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'playlist-delete', profileId, playlist: name }),
+    }).catch(() => null);
+    const data = await res?.json().catch(() => null);
+    if (res?.ok && data) {
+      setPlaylists(data.playlists ?? []);
+      setSelectedPlaylist('');
+      notify(`ลบเพลย์ลิสต์ "${name}" แล้ว`);
+    }
+  }
+
+  async function queueEntirePlaylist(pl) {
+    if (!pl?.songs?.length) return;
+    if (admin) {
+      const out = await send({
+        action: 'import',
+        hostToken: admin,
+        mode: 'queue',
+        items: pl.songs,
+        userId: userId.current,
+        profileId,
+        nickname,
+      });
+      if (out) notify(`ส่งเพลย์ลิสต์ "${pl.name}" เข้าคิว ${out.added} เพลงแล้ว`);
+      return;
+    }
+    let addedCount = 0;
+    for (const s of pl.songs) {
+      const ok = await send({
+        action: 'add',
+        videoId: s.videoId,
+        title: s.title,
+        duration: s.duration,
+        userId: userId.current,
+        profileId,
+        nickname,
+      });
+      if (!ok) break;
+      addedCount += 1;
+    }
+    if (addedCount > 0) notify(`ส่งจากเพลย์ลิสต์ "${pl.name}" เข้าคิว ${addedCount} เพลงแล้ว`);
   }
 
   async function rateTrack(videoId, title, rating) {
@@ -1257,42 +1331,124 @@ export default function Room({ params }) {
           </div>
         )}
 
-        {!tv && activeTab === 'favorites' && (
-          <div className="tab-pane">
-            <div className="settings-box" style={{ marginBottom: 10 }}>
-              <div className="row wrap" style={{ margin: 0 }}>
-                <small>🔑 โปรไฟล์ซิงก์ข้ามเครื่อง: <b>{profileId || '—'}</b></small>
-                <button type="button" className="ghost icon-btn" onClick={copyProfileCode}>📋 คัดลอก</button>
-                <button type="button" className="ghost icon-btn" onClick={startFreshProfileInRoom}>🆕 เริ่มใหม่</button>
+        {!tv && activeTab === 'favorites' && (() => {
+          const activePl = playlists.find((p) => p.name === selectedPlaylist) ?? null;
+          const shownFavSongs = activePl ? activePl.songs : favorites;
+          return (
+            <div className="tab-pane">
+              <div className="settings-box" style={{ marginBottom: 10 }}>
+                <div className="row wrap" style={{ margin: 0 }}>
+                  <small>🔑 โปรไฟล์ซิงก์ข้ามเครื่อง: <b>{profileId || '—'}</b></small>
+                  <button type="button" className="ghost icon-btn" onClick={copyProfileCode}>📋 คัดลอก</button>
+                  <button type="button" className="ghost icon-btn" onClick={startFreshProfileInRoom}>🆕 เริ่มใหม่</button>
+                </div>
+                <form className="row" onSubmit={switchProfileInRoom} style={{ marginTop: 8, marginBottom: 0 }}>
+                  <input
+                    value={profileInput}
+                    maxLength={16}
+                    onChange={(e) => setProfileInput(e.target.value.trim().toUpperCase())}
+                    placeholder="กรอกรหัสโปรไฟล์จากเครื่องเดิม..."
+                  />
+                  <button type="submit">📲 โหลดเพลง</button>
+                </form>
               </div>
-              <form className="row" onSubmit={switchProfileInRoom} style={{ marginTop: 8, marginBottom: 0 }}>
+
+              <div className="picks" style={{ marginBottom: 8 }}>
+                <button
+                  type="button"
+                  className={`tool-pill ${!selectedPlaylist ? 'on' : ''}`}
+                  onClick={() => setSelectedPlaylist('')}
+                >
+                  ★ โปรดทั้งหมด ({favorites.length})
+                </button>
+                {playlists.map((pl) => (
+                  <button
+                    type="button"
+                    key={pl.name}
+                    className={`tool-pill ${selectedPlaylist === pl.name ? 'on' : ''}`}
+                    onClick={() => setSelectedPlaylist(pl.name)}
+                  >
+                    📂 {pl.name} ({pl.songs.length})
+                  </button>
+                ))}
+              </div>
+
+              <form
+                className="row"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const clean = newPlaylistName.trim();
+                  if (!clean) return;
+                  if (!playlists.some((p) => p.name === clean)) {
+                    setPlaylists((prev) => [...prev, { name: clean, songs: [] }]);
+                  }
+                  setSelectedPlaylist(clean);
+                  setNewPlaylistName('');
+                  notify(`สร้างเพลย์ลิสต์ "${clean}" แล้ว กด +📂 ข้างเพลงเพื่อเพิ่มเข้าลิสต์`);
+                }}
+              >
                 <input
-                  value={profileInput}
-                  maxLength={16}
-                  onChange={(e) => setProfileInput(e.target.value.trim().toUpperCase())}
-                  placeholder="กรอกรหัสโปรไฟล์จากเครื่องเดิม..."
+                  value={newPlaylistName}
+                  maxLength={30}
+                  onChange={(e) => setNewPlaylistName(e.target.value)}
+                  placeholder="+ สร้างเพลย์ลิสต์ใหม่ (เช่น ร็อกมันส์ๆ, ลูกทุ่ง)..."
                 />
-                <button type="submit">📲 โหลดเพลง</button>
+                <button type="submit" className="ghost">สร้าง</button>
               </form>
+
+              {activePl && (
+                <div className="row wrap">
+                  <button type="button" disabled={!activePl.songs.length} onClick={() => queueEntirePlaylist(activePl)}>
+                    📥 ส่งทั้งเพลย์ลิสต์เข้าคิว ({activePl.songs.length})
+                  </button>
+                  <button type="button" className="ghost" onClick={() => removePlaylist(activePl.name)}>
+                    🗑️ ลบเพลย์ลิสต์
+                  </button>
+                </div>
+              )}
+
+              {shownFavSongs.length === 0 && (
+                <p className="empty-hint">
+                  {activePl
+                    ? `ยังไม่มีเพลงใน "${activePl.name}" — กลับไปกดเลือกเพลงใน ★ โปรดทั้งหมด เพื่อเพิ่มเข้าลิสต์`
+                    : 'ยังไม่มีเพลงโปรด — กด ☆ ข้างชื่อเพลงเพื่อบันทึกเก็บไว้และซิงก์ข้ามเครื่อง'}
+                </p>
+              )}
+              {shownFavSongs.map((f) => (
+                <div className="song-card" key={f.videoId}>
+                  <img className="thumb" src={thumbUrl(f.videoId)} alt="" />
+                  <div className="song-info">
+                    <div className="song-title">{f.title}</div>
+                  </div>
+                  <div className="song-actions">
+                    <button type="button" className="ghost icon-btn" title="ดูตัวอย่างคลิป" onClick={() => setPreview({ videoId: f.videoId, title: f.title, duration: f.duration })}>👁️</button>
+                    {playlists.length > 0 && (
+                      <select
+                        aria-label="เพิ่มหรือเอาออกจากเพลย์ลิสต์"
+                        value=""
+                        onChange={(e) => {
+                          if (e.target.value) toggleSongInPlaylist(f.videoId, f.title, f.duration, e.target.value);
+                        }}
+                      >
+                        <option value="">+📂</option>
+                        {playlists.map((pl) => {
+                          const inPl = pl.songs.some((s) => s.videoId === f.videoId);
+                          return (
+                            <option key={pl.name} value={pl.name}>
+                              {inPl ? `✓ ${pl.name}` : `+ ${pl.name}`}
+                            </option>
+                          );
+                        })}
+                      </select>
+                    )}
+                    {star(f.videoId, f.title)}
+                    <button onClick={() => add(f.videoId, f.title)}>เพิ่ม</button>
+                  </div>
+                </div>
+              ))}
             </div>
-            {favorites.length === 0 && (
-              <p className="empty-hint">ยังไม่มีเพลงโปรด — กด ☆ ข้างชื่อเพลงเพื่อบันทึกเก็บไว้และซิงก์ข้ามเครื่อง</p>
-            )}
-            {favorites.map((f) => (
-              <div className="song-card" key={f.videoId}>
-                <img className="thumb" src={thumbUrl(f.videoId)} alt="" />
-                <div className="song-info">
-                  <div className="song-title">{f.title}</div>
-                </div>
-                <div className="song-actions">
-                  <button type="button" className="ghost icon-btn" title="ดูตัวอย่างคลิป" onClick={() => setPreview({ videoId: f.videoId, title: f.title, duration: f.duration })}>👁️</button>
-                  {star(f.videoId, f.title)}
-                  <button onClick={() => add(f.videoId, f.title)}>เพิ่ม</button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+          );
+        })()}
 
         {!tv && activeTab === 'history' && (
           <div className="tab-pane">
