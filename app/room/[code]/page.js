@@ -68,7 +68,7 @@ export default function Room({ params }) {
   const [selectedPlaylist, setSelectedPlaylist] = useState('');
   const [newPlaylistName, setNewPlaylistName] = useState('');
   const [rated, setRated] = useState({});
-  const [audio, setAudio] = useState({ volume: 100, muted: false });
+  const [audio, setAudio] = useState({ volume: 100, muted: false, rate: 1 });
   const wakeLock = useWakeLock(false);
   const controls = useRef(null);
   const lastSeq = useRef(null);
@@ -850,8 +850,13 @@ export default function Room({ params }) {
             <button onClick={() => control('play')}>▶ {hostToken && !started ? 'เริ่มเล่น' : 'เล่น'}</button>
             <button className="ghost" onClick={() => control('pause')}>⏸ พัก</button>
             <button className="ghost" onClick={() => control('restart')} title="เริ่มใหม่">⏮</button>
+            <button className="ghost" onClick={() => control('seek-back')} title="ถอยหลัง 10 วินาที">⏪ 10วิ</button>
+            <button className="ghost" onClick={() => control('seek-fwd')} title="กรอไปหน้า 10 วินาที">⏩ 10วิ</button>
             <button className="ghost" onClick={() => control('stop')} title="หยุด">⏹</button>
             <button onClick={next}>⏭ ข้าม</button>
+            <button className="ghost" onClick={() => control('rate-cycle')} title="ปรับความเร็วเพลง (1x / 1.25x / 0.75x)">
+              ⚡ {hostToken ? `${audio.rate ?? 1}x` : 'สปีด'}
+            </button>
             <button className="ghost" onClick={() => control('vol-down')} title="ลดเสียง">🔉</button>
             <button className="ghost" onClick={() => control('vol-up')} title="เพิ่มเสียง">
               🔊{hostToken ? ` ${audio.muted ? 'ปิด' : `${audio.volume}%`}` : ''}

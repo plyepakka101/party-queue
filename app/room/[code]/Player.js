@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { clampVolume, fadeOutVolume, stepVolume } from '../../../lib/audio.js';
+import { clampSeek, clampVolume, fadeOutVolume, nextPlaybackRate, stepVolume } from '../../../lib/audio.js';
 
 const FADE_IN_MS = 1500;
 const FADE_OUT_SEC = 3;
@@ -13,6 +13,7 @@ export default function Player({ videoId, itemId, onEnd, controls, status, autoF
   const audioCb = useRef(onAudioChange);
   const targetVol = useRef(100);
   const mutedRef = useRef(false);
+  const rateRef = useRef(1);
   const fadeTimer = useRef(null);
   const needsFadeIn = useRef(false);
   const [ready, setReady] = useState(false);
@@ -47,7 +48,7 @@ export default function Player({ videoId, itemId, onEnd, controls, status, autoF
   useEffect(() => {
     const saved = Number(localStorage.getItem('volume'));
     if (Number.isFinite(saved) && saved >= 0 && saved <= 100) targetVol.current = clampVolume(saved);
-    audioCb.current?.({ volume: targetVol.current, muted: false });
+    audioCb.current?.({ volume: targetVol.current, muted: false, rate: rateRef.current });
 
     const create = () => {
       const el = document.createElement('div');
@@ -97,6 +98,7 @@ export default function Player({ videoId, itemId, onEnd, controls, status, autoF
       if (fadeEnabled.current && !mutedRef.current) player.current.setVolume(0);
       else if (!mutedRef.current) player.current.setVolume(targetVol.current);
       player.current.loadVideoById(videoId);
+      player.current.setPlaybackRate?.(rateRef.current);
     } else {
       needsFadeIn.current = false;
       player.current.stopVideo();
@@ -147,7 +149,7 @@ export default function Player({ videoId, itemId, onEnd, controls, status, autoF
           p.unMute();
         }
         p.setVolume(next);
-        audioCb.current?.({ volume: next, muted: mutedRef.current });
+        audioCb.current?.({ volume: next, muted: mutedRef.current, rate: rateRef.current });
       }
       if (command === 'mute') {
         stopFadeIn();
@@ -157,7 +159,20 @@ export default function Player({ videoId, itemId, onEnd, controls, status, autoF
           p.unMute();
           p.setVolume(targetVol.current);
         }
-        audioCb.current?.({ volume: targetVol.current, muted: mutedRef.current });
+        audioCb.current?.({ volume: targetVol.current, muted: mutedRef.current, rate: rateRef.current });
+      }
+      if (command === 'seek-back' || command === 'seek-fwd') {
+        const cur = p.getCurrentTime?.() ?? 0;
+        const dur = p.getDuration?.() ?? 0;
+        p.seekTo?.(clampSeek(cur, command === 'seek-fwd' ? 10 : -10, dur), true);
+      }
+      if (command === 'rate-cycle' || command.startsWith('rate-')) {
+        const nextRate = command === 'rate-cycle'
+          ? nextPlaybackRate(rateRef.current)
+          : Number(command.slice(5)) || 1;
+        rateRef.current = nextRate;
+        p.setPlaybackRate?.(nextRate);
+        audioCb.current?.({ volume: targetVol.current, muted: mutedRef.current, rate: nextRate });
       }
     };
   }, [ready, controls]);
