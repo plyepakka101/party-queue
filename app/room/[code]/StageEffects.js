@@ -1,23 +1,33 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { pickNewEvents } from '../../../lib/effects.js';
+import { pickNewEvents, trackCombos } from '../../../lib/effects.js';
+
+const COMBO_MIN = 3;
 
 export default function StageEffects({ events }) {
   const lastSeen = useRef(null);
   const [bubbles, setBubbles] = useState([]);
   const [banners, setBanners] = useState([]);
+  const [combos, setCombos] = useState([]);
+  const streaks = useRef(new Map());
 
   useEffect(() => {
     const { fresh, nextLastId } = pickNewEvents(events, lastSeen.current);
     lastSeen.current = nextLastId;
     if (!fresh.length) return;
 
+    const { streaks: nextStreaks, counts } = trackCombos(streaks.current, fresh);
+    streaks.current = nextStreaks;
+
     const newBubbles = [];
     const newBanners = [];
+    const comboHits = new Map(); // nickname -> best combo in this batch
     for (const ev of fresh) {
       if (ev.kind === 'reaction') {
         const left = 12 + ((ev.id * 29) % 76);
-        newBubbles.push({ id: ev.id, emoji: ev.content, left });
+        const combo = counts.get(ev.id) ?? 1;
+        newBubbles.push({ id: ev.id, emoji: ev.content, left, nickname: ev.nickname, big: combo >= COMBO_MIN });
+        if (combo >= COMBO_MIN) comboHits.set(ev.nickname, { id: ev.id, nickname: ev.nickname, emoji: ev.content, count: combo });
       } else if (ev.kind === 'message') {
         newBanners.push({ id: ev.id, text: ev.content, nickname: ev.nickname });
       }
@@ -31,6 +41,18 @@ export default function StageEffects({ events }) {
       }, 3400);
     }
 
+    if (comboHits.size) {
+      const hits = [...comboHits.values()];
+      setCombos((prev) => {
+        const names = new Set(hits.map((h) => h.nickname));
+        return [...prev.filter((c) => !names.has(c.nickname)), ...hits].slice(-3);
+      });
+      setTimeout(() => {
+        const ids = new Set(hits.map((h) => h.id));
+        setCombos((prev) => prev.filter((c) => !ids.has(c.id)));
+      }, 2600);
+    }
+
     if (newBanners.length) {
       setBanners((prev) => [...prev, ...newBanners].slice(-5));
       setTimeout(() => {
@@ -40,7 +62,7 @@ export default function StageEffects({ events }) {
     }
   }, [events]);
 
-  if (!bubbles.length && !banners.length) return null;
+  if (!bubbles.length && !banners.length && !combos.length) return null;
 
   return (
     <div className="fx-layer" aria-hidden="true">
@@ -50,10 +72,20 @@ export default function StageEffects({ events }) {
         </div>
       ))}
       {bubbles.map((b) => (
-        <span className="fx-emoji" key={b.id} style={{ left: `${b.left}%` }}>
+        <span className={`fx-emoji${b.big ? ' fx-big' : ''}`} key={b.id} style={{ left: `${b.left}%` }}>
           {b.emoji}
+          {b.nickname && <small className="fx-name">{b.nickname}</small>}
         </span>
       ))}
+      {combos.length > 0 && (
+        <div className="fx-combos">
+          {combos.map((c) => (
+            <div className="fx-combo" key={c.id}>
+              <span>{c.emoji}</span> <b>{c.nickname}</b> <strong>x{c.count}</strong> คอมโบ!
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

@@ -839,6 +839,7 @@ export default function Room({ params }) {
             <MicMeter
               enabled={micScoring}
               playing={state.playing}
+              events={state.events}
               onError={(err) => { setMicScoring(false); notify(err, 'error'); }}
             />
             <StageEffects events={state.events} />
