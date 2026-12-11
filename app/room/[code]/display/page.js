@@ -3,6 +3,7 @@ import { use, useCallback, useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import Idle from '../../../Idle.js';
 import StageEffects from '../StageEffects.js';
+import MicMeter from '../MicMeter.js';
 import LyricsOverlay from '../LyricsOverlay.js';
 import { formatUpNextTicker } from '../../../../lib/queue.js';
 import { mapShortcut } from '../../../../lib/shortcuts.js';
@@ -111,6 +112,7 @@ export default function Display({ params }) {
       ) : !state.playing && <Idle text={error || `ห้อง ${code} · รอเพลง`} />}
       <LyricsOverlay title={state.playing?.title} enabled={showLyrics} getTime={getPlaybackTime} size={lyricSize} />
       <StageEffects events={state.events} />
+      <MicMeter enabled={false} playing={state.playing} events={state.events} />
       {qrOpen && qr && (
         <div className="qr-modal" role="dialog" aria-modal="true" onClick={() => setQrOpen(false)}>
           <div className="qr-modal-card" onClick={(e) => e.stopPropagation()}>

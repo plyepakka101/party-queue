@@ -1,17 +1,19 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { activeLyricLine } from '../../../lib/lyrics.js';
+import { lyricProgress } from '../../../lib/lyrics.js';
+
+const EMPTY = { current: '', next: '', progress: 0, index: -1 };
 
 export default function LyricsOverlay({ title, enabled, getTime, offset = 0, size = 'md', customLines = null }) {
   const [lines, setLines] = useState([]);
   const [statusText, setStatusText] = useState('');
-  const [display, setDisplay] = useState({ current: '', next: '' });
+  const [display, setDisplay] = useState(EMPTY);
 
   useEffect(() => {
     if (!enabled) {
       setLines([]);
       setStatusText('');
-      setDisplay({ current: '', next: '' });
+      setDisplay(EMPTY);
       return;
     }
     if (Array.isArray(customLines) && customLines.length > 0) {
@@ -22,12 +24,12 @@ export default function LyricsOverlay({ title, enabled, getTime, offset = 0, siz
     if (!title) {
       setLines([]);
       setStatusText('');
-      setDisplay({ current: '', next: '' });
+      setDisplay(EMPTY);
       return;
     }
     let cancelled = false;
     setLines([]);
-    setDisplay({ current: '', next: '' });
+    setDisplay(EMPTY);
     setStatusText('กำลังค้นหาเนื้อเพลง...');
 
     fetch(`/api/lyrics?title=${encodeURIComponent(title)}`)
@@ -54,11 +56,11 @@ export default function LyricsOverlay({ title, enabled, getTime, offset = 0, siz
     const tick = () => {
       const pos = getTime?.();
       if (typeof pos === 'number' && Number.isFinite(pos)) {
-        setDisplay(activeLyricLine(lines, pos, offset));
+        setDisplay(lyricProgress(lines, pos, offset));
       }
     };
     tick();
-    const timer = setInterval(tick, 200);
+    const timer = setInterval(tick, 100);
     return () => clearInterval(timer);
   }, [enabled, lines, getTime, offset]);
 
@@ -67,7 +69,18 @@ export default function LyricsOverlay({ title, enabled, getTime, offset = 0, siz
 
   return (
     <div className={`lyrics-overlay size-${size}`} aria-live="polite">
-      {display.current && <p className="lyrics-current">{display.current}</p>}
+      {display.current && (
+        <p className="lyrics-current">
+          <span
+            className="lyrics-wipe"
+            key={display.index}
+            data-text={display.current}
+            style={{ '--p': `${Math.round(display.progress * 1000) / 10}%` }}
+          >
+            {display.current}
+          </span>
+        </p>
+      )}
       {display.next && <p className="lyrics-next">{display.next}</p>}
       {!display.current && !display.next && statusText && <p className="lyrics-next">{statusText}</p>}
     </div>
