@@ -125,8 +125,8 @@ export default function Home() {
 
       <section className="panel">
         <h2>เข้าห้องเพื่อน</h2>
-        <form className="row" onSubmit={(e) => { e.preventDefault(); if (code) router.push(`/room/${code}`); }}>
-          <input value={code} onChange={(e) => setCode(e.target.value.trim().toUpperCase())} maxLength={5} placeholder="รหัสห้อง 5 ตัว" />
+        <form className="row wrap" onSubmit={(e) => { e.preventDefault(); if (code) router.push(`/room/${code}`); }}>
+          <input style={{ flex: '1 1 150px' }} value={code} onChange={(e) => setCode(e.target.value.trim().toUpperCase())} maxLength={5} placeholder="รหัสห้อง 5 ตัว" />
           <button>เข้าร่วม</button>
           <button type="button" className="ghost" disabled={code.length !== 5} onClick={() => router.push(`/room/${code}/display`)}>🖥️ จอที่ 2</button>
         </form>

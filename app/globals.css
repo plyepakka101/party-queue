@@ -1,18 +1,19 @@
 * { box-sizing: border-box; }
-body { margin: 0; font-family: system-ui, sans-serif; background: #101318; color: #f2f4f8; }
+html, body { max-width: 100%; overflow-x: hidden; }
+body { margin: 0; font-family: system-ui, sans-serif; background: #101318; color: #f2f4f8; -webkit-text-size-adjust: 100%; }
 main { max-width: 640px; margin: 0 auto; padding: 16px; }
 input, button { font: inherit; padding: 12px; border-radius: 10px; border: 1px solid #333b49; }
-input { background: #1a1f28; color: inherit; width: 100%; }
+input { background: #1a1f28; color: inherit; width: 100%; min-width: 0; }
 button { background: #ffb340; color: #111; border: 0; cursor: pointer; white-space: nowrap; }
-.row { display: flex; gap: 8px; margin: 8px 0; align-items: center; }
+.row { display: flex; gap: 8px; margin: 8px 0; align-items: center; min-width: 0; }
 .row span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .player { aspect-ratio: 16 / 9; width: 100%; background: #000; }
 .player iframe { width: 100%; height: 100%; }
-.qr { display: block; margin: 12px auto; width: 200px; border-radius: 8px; }
+.qr { display: block; margin: 12px auto; width: 200px; max-width: 100%; border-radius: 8px; }
 small { color: #9aa4b5; }
 input[type="checkbox"] { width: auto; }
 details { margin: 12px 0; }
-select { font: inherit; padding: 8px; border-radius: 10px; background: #1a1f28; color: inherit; border: 1px solid #333b49; }
+select { font: inherit; padding: 8px 10px; border-radius: 10px; background: #1a1f28; color: inherit; border: 1px solid #333b49; max-width: 100%; min-width: 0; }
 button:disabled { opacity: 0.5; cursor: default; }
 .wrap { flex-wrap: wrap; }
 section { min-width: 0; }
@@ -173,9 +174,9 @@ body:has([data-theme="midnight"]) { background: #090b0f; }
 .up-next-caption { color: #ffd166; flex: 1; text-align: right; }
 
 /* polished UX: now playing card, song cards, tabs, switches, toast, QR modal */
-.now-playing { display: flex; align-items: center; gap: 12px; margin: 12px 0; padding: 10px 12px;
+.now-playing { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin: 12px 0; padding: 10px 12px;
   border-radius: 14px; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.1); }
-.now-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.now-meta { flex: 1 1 160px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .now-meta strong { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; }
 
 .thumb { width: 64px; height: 36px; object-fit: cover; border-radius: 8px; flex-shrink: 0; background: #141923; }
@@ -293,4 +294,61 @@ input[type="checkbox"].switch:checked::after { transform: translateX(20px); back
   .lyrics-wipe::after { transition: none; }
   .fx-combo, .score-stars span.on { animation: none; }
   .confetti { display: none; }
+}
+
+/* mobile-first proportion & touch refinements */
+@media (max-width: 640px) {
+  main { padding: 10px; }
+  input, button { padding: 10px 11px; font-size: 0.95rem; }
+  button.big { width: 100%; font-size: 1rem; padding: 13px 14px; white-space: normal; }
+  .bar { padding: 8px 10px; gap: 6px; margin-bottom: 10px; border-radius: 14px; }
+  .brand { font-size: 1.05rem; gap: 8px; }
+  .brand img { width: 28px; height: 28px; border-radius: 8px; }
+  .chip { padding: 4px 9px; font-size: 0.78rem; }
+  .panel { padding: 11px; margin-bottom: 12px; border-radius: 14px; }
+  .panel h2 { font-size: 1.05rem; }
+
+  /* prevent long <select> options from overflowing screen */
+  .settings-group label.row:has(select),
+  .home label.row:has(select) { flex-direction: column; align-items: stretch; gap: 6px; }
+  .settings-group select,
+  .home select { width: 100%; }
+
+  /* symmetrical 6-emoji reaction bar */
+  .fx-controls > .row:first-child { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+  .fx-btn { padding: 8px 0; text-align: center; font-size: 1.15rem; }
+
+  /* balanced host/remote control buttons */
+  .ctrl-primary { gap: 6px; }
+  .ctrl-primary button { flex: 1 1 auto; padding: 9px 10px; font-size: 0.85rem; text-align: center; }
+  .tool-pill { padding: 6px 10px; font-size: 0.8rem; }
+
+  /* now playing & song cards: full width title, clean action bar below */
+  .now-playing { padding: 10px; gap: 8px 10px; }
+  .now-playing .song-actions { width: 100%; justify-content: flex-end; }
+  .thumb { width: 56px; height: 32px; }
+  .song-card { padding: 8px 9px; gap: 8px; }
+  .song-info { flex: 1 1 calc(100% - 72px); }
+  .song-title { font-size: 0.9rem; }
+  .song-card .song-actions { width: 100%; justify-content: flex-end; flex-wrap: wrap; }
+  .song-card .song-actions select { max-width: 110px; padding: 6px; font-size: 0.82rem; }
+  .icon-btn { padding: 6px 9px; font-size: 0.85rem; }
+
+  /* 4 tabs fit cleanly without clipping */
+  .tabs { gap: 4px; padding: 4px; }
+  .tabs button { padding: 8px 3px; font-size: 0.76rem; white-space: normal; line-height: 1.25; }
+
+  /* home feature tiles: clean 2-column grid */
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .tile { padding: 11px; }
+  .tile > span { font-size: 1.35rem; }
+  .tile b { font-size: 0.9rem; }
+  .tile small { font-size: 0.78rem; }
+
+  /* banners, modals & second screen caption */
+  .app-banner { flex-wrap: wrap; gap: 6px 8px; padding: 8px 10px; font-size: 0.82rem; }
+  .qr-modal-card { padding: 18px 14px; }
+  .preview-modal-card { padding: 12px; }
+  .caption { height: auto; min-height: 48px; padding: 8px 10px; gap: 6px; flex-wrap: wrap; }
+  .caption button { padding: 6px 9px; font-size: 0.8rem; }
 }
