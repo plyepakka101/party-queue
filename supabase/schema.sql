@@ -46,7 +46,7 @@ create table skip_votes (
 create table room_events (
   id bigint generated always as identity primary key,
   room_code text not null references rooms(code) on delete cascade,
-  kind text not null check (kind in ('reaction','message')),
+  kind text not null check (kind in ('reaction','message','sfx')),
   content text not null,
   nickname text not null,
   created_at timestamptz not null default now()

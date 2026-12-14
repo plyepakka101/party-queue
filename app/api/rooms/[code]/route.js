@@ -11,6 +11,7 @@ import {
 } from '../../../../lib/profile.js';
 import { fairOrder, parseVideoId } from '../../../../lib/queue.js';
 import { broadcastRoomUpdate } from '../../../../lib/realtime.js';
+import { isValidSfx } from '../../../../lib/soundboard.js';
 import { isValidTheme } from '../../../../lib/themes.js';
 
 const fail = (error, status = 400) => Response.json({ error }, { status });
@@ -87,7 +88,7 @@ export async function POST(req, { params }) {
     return Response.json({ error: 'รหัส PIN ไม่ถูกต้อง', pinRequired: true }, { status: 401 });
   }
 
-  const guestActions = ['add', 'vote', 'upvote', 'react', 'shout'];
+  const guestActions = ['add', 'vote', 'upvote', 'react', 'shout', 'sfx'];
   if (!isOwner && state.room.room_pin && guestActions.includes(body.action)) {
     if (String(body.pin ?? '') !== state.room.room_pin) {
       return Response.json({ error: 'กรุณาใส่รหัส PIN 4 หลักของห้องนี้', pinRequired: true }, { status: 401 });
@@ -197,6 +198,17 @@ export async function POST(req, { params }) {
       nickname: String(body.nickname || 'เพื่อน').slice(0, 30),
     }));
     return okAndNotify(code, 'shout');
+  }
+
+  if (body.action === 'sfx') {
+    if (!isValidSfx(body.sfx)) return fail('ไม่รู้จักเสียงเอฟเฟกต์นี้');
+    check(await db().from('room_events').insert({
+      room_code: code,
+      kind: 'sfx',
+      content: body.sfx,
+      nickname: String(body.nickname || 'เพื่อน').slice(0, 30),
+    }));
+    return okAndNotify(code, 'sfx');
   }
 
   if (body.hostToken !== state.room.host_token) return fail('เฉพาะเจ้าของห้อง', 403);

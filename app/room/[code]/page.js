@@ -24,6 +24,7 @@ import { computePartyRecap, renderRecapPng } from '../../../lib/recap.js';
 import { QUICK_PICKS, pushRecentSearch } from '../../../lib/picks.js';
 import { LIBRARY_MODES, generateProfileCode, normalizeProfileCode } from '../../../lib/profile.js';
 import { mapShortcut } from '../../../lib/shortcuts.js';
+import { SOUND_EFFECTS } from '../../../lib/soundboard.js';
 import { THEMES } from '../../../lib/themes.js';
 import { useRoomLive } from '../../../lib/useRoomLive.js';
 import { useWakeLock } from '../../../lib/useWakeLock.js';
@@ -58,6 +59,7 @@ export default function Room({ params }) {
   const [canListen, setCanListen] = useState(false);
   const [listening, setListening] = useState(false);
   const [autoFade, setAutoFade] = useState(true);
+  const [sfxEnabled, setSfxEnabled] = useState(true);
   const [showLyrics, setShowLyrics] = useState(false);
   const [lyricOffset, setLyricOffset] = useState(0);
   const [lyricSize, setLyricSize] = useState('md');
@@ -166,6 +168,7 @@ export default function Room({ params }) {
     setProfileId(pid);
     setCanListen(Boolean(window.SpeechRecognition || window.webkitSpeechRecognition));
     setAutoFade(localStorage.getItem('autoFade') !== '0');
+    setSfxEnabled(localStorage.getItem('sfxEnabled') !== '0');
     setShowLyrics(localStorage.getItem('showLyrics') === '1');
     const savedSize = localStorage.getItem('lyricSize');
     if (['sm', 'md', 'lg'].includes(savedSize)) setLyricSize(savedSize);
@@ -454,6 +457,12 @@ export default function Room({ params }) {
     const nextVal = !autoFade;
     setAutoFade(nextVal);
     localStorage.setItem('autoFade', nextVal ? '1' : '0');
+  }
+
+  function toggleSfx() {
+    const nextVal = !sfxEnabled;
+    setSfxEnabled(nextVal);
+    localStorage.setItem('sfxEnabled', nextVal ? '1' : '0');
   }
 
   function toggleLyrics() {
@@ -843,7 +852,7 @@ export default function Room({ params }) {
               events={state.events}
               onError={(err) => { setMicScoring(false); notify(err, 'error'); }}
             />
-            <StageEffects events={state.events} />
+            <StageEffects events={state.events} playSound={Boolean(hostToken && sfxEnabled)} />
           </div>
         )}
 
@@ -933,6 +942,9 @@ export default function Room({ params }) {
             <button type="button" className={`tool-pill ${autoFade ? 'on' : ''}`} onClick={toggleAutoFade}>
               🌊 Auto-Fade
             </button>
+            <button type="button" className={`tool-pill ${sfxEnabled ? 'on' : ''}`} onClick={toggleSfx}>
+              🔊 เอฟเฟกต์เชียร์
+            </button>
             <button type="button" className={`tool-pill ${showLyrics ? 'on' : ''}`} onClick={toggleLyrics}>
               📝 เนื้อเพลง
             </button>
@@ -976,6 +988,18 @@ export default function Room({ params }) {
                 onClick={() => send({ action: 'react', emoji, nickname, userId: userId.current, hostToken: admin })}
               >
                 {emoji}
+              </button>
+            ))}
+          </div>
+          <div className="sfx-row">
+            {SOUND_EFFECTS.map((s) => (
+              <button
+                type="button"
+                className="ghost sfx-btn"
+                key={s.id}
+                onClick={() => send({ action: 'sfx', sfx: s.id, nickname, userId: userId.current, hostToken: admin })}
+              >
+                {s.icon} {s.label}
               </button>
             ))}
           </div>

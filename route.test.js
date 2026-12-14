@@ -127,12 +127,16 @@ test('stores valid emoji reactions and shoutout messages in room events', async 
   assert.equal((await post({ action: 'react', emoji: '🔥', nickname: 'A' })).status, 200);
   assert.equal((await post({ action: 'shout', text: '   ', nickname: 'A' })).status, 400);
   assert.equal((await post({ action: 'shout', text: 'ร้องเพราะมาก!', nickname: 'B' })).status, 200);
+  assert.equal((await post({ action: 'sfx', sfx: 'invalid', nickname: 'A' })).status, 400);
+  assert.equal((await post({ action: 'sfx', sfx: 'applause', nickname: 'C' })).status, 200);
   const { events } = await get();
-  assert.equal(events.length, 2);
+  assert.equal(events.length, 3);
   assert.equal(events[0].kind, 'reaction');
   assert.equal(events[0].content, '🔥');
   assert.equal(events[1].kind, 'message');
   assert.equal(events[1].content, 'ร้องเพราะมาก!');
+  assert.equal(events[2].kind, 'sfx');
+  assert.equal(events[2].content, 'applause');
 });
 
 test('supports promote (Play Next), ban/unban guest, and room themes', async () => {

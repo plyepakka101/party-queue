@@ -38,6 +38,8 @@ create table if not exists room_events (
   created_at timestamptz not null default now()
 );
 create index if not exists room_events_room_code_id_idx on room_events (room_code, id desc);
+alter table room_events drop constraint if exists room_events_kind_check;
+alter table room_events add constraint room_events_kind_check check (kind in ('reaction','message','sfx'));
 alter table room_events enable row level security;
 
 create table if not exists songs (
