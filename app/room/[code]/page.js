@@ -4,6 +4,7 @@ import QRCode from 'qrcode';
 import Player from './Player.js';
 import StageEffects from './StageEffects.js';
 import LyricsOverlay from './LyricsOverlay.js';
+import GuestLyrics from './GuestLyrics.js';
 import MicMeter from './MicMeter.js';
 import MicRecorder from './MicRecorder.js';
 import Idle from '../../Idle.js';
@@ -97,7 +98,7 @@ export default function Room({ params }) {
   const refresh = useCallback(async () => {
     const res = await fetch(`/api/rooms/${code}`, { cache: 'no-store' });
     const data = await res.json().catch(() => ({}));
-    if (res.ok) setState(data);
+    if (res.ok) setState({ ...data, fetchedAt: Date.now() });
     else notify(data.error ?? 'เชื่อมต่อไม่ได้', 'error');
   }, [code, notify]);
 
@@ -888,6 +889,16 @@ export default function Room({ params }) {
             </div>
           )}
         </div>
+
+        {!hostToken && (
+          <GuestLyrics
+            code={code}
+            playing={state.playing}
+            sync={state.sync}
+            fetchedAt={state.fetchedAt}
+            isMyTurn={Boolean(state.playing && state.playing.user_id === userId.current)}
+          />
+        )}
 
         {admin && (
           <div className="ctrl-primary">

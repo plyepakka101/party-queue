@@ -352,3 +352,32 @@ input[type="checkbox"].switch:checked::after { transform: translateX(20px); back
   .caption { height: auto; min-height: 48px; padding: 8px 10px; gap: 6px; flex-wrap: wrap; }
   .caption button { padding: 6px 9px; font-size: 0.8rem; }
 }
+
+/* guest mobile synced lyrics & fullscreen singer view */
+.guest-lyrics-bar { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 10px; align-items: center; }
+.guest-lyrics-bar button { flex: 1 1 auto; padding: 9px 10px; font-size: 0.86rem; }
+.ghost-link { display: inline-flex; align-items: center; justify-content: center; padding: 9px 11px;
+  border-radius: 10px; background: rgba(255, 255, 255, 0.08); color: #cdd6e3;
+  text-decoration: none; font-size: 0.84rem; font-weight: 600; white-space: nowrap; }
+.guest-lyrics-card { margin: 8px 0 12px; padding: 12px; border-radius: 14px;
+  background: rgba(10, 14, 22, 0.88); border: 1px solid rgba(255, 196, 92, 0.35); text-align: center; }
+.guest-lyrics-body { padding: 12px 4px 6px; min-height: 92px; display: flex; flex-direction: column;
+  justify-content: center; gap: 6px; }
+.guest-lyrics-body p { margin: 0; line-height: 1.38; }
+.lyrics-next.dim { opacity: 0.5; font-size: 0.85em; }
+.guest-lyrics-card.size-sm .lyrics-current, .singer-modal.size-sm .lyrics-current { font-size: clamp(1rem, 3.8vw, 1.45rem); }
+.guest-lyrics-card.size-lg .lyrics-current, .singer-modal.size-lg .lyrics-current { font-size: clamp(1.55rem, 6.2vw, 2.6rem); }
+.singer-modal { position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column;
+  padding: max(14px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+  background: radial-gradient(circle at 50% 20%, #162b38 0%, #0b0f17 65%, #1a0f18 100%); }
+.singer-top { display: flex; align-items: center; gap: 10px; padding-bottom: 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+.singer-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.singer-title strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 1rem; }
+.singer-stage { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 14px; text-align: center; padding: 16px 4px; overflow-y: auto; }
+.singer-stage .lyrics-current { font-size: clamp(1.35rem, 5.2vw, 2.2rem); line-height: 1.4; }
+.singer-stage .lyrics-next { font-size: clamp(1rem, 3.6vw, 1.45rem); }
+.singer-empty { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.singer-controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1); }
