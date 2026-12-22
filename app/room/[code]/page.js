@@ -262,17 +262,24 @@ export default function Room({ params }) {
   }, [hostToken, state.control?.seq]);
 
   // host: report the position so the second screen can follow
+  const syncRtt = useRef(0);
   useEffect(() => {
     if (!hostToken) return;
     const timer = setInterval(() => {
       const now = status.current?.();
       if (!now || !current.current) return;
+      const sentAt = performance.now();
+      // the server stamps the time it receives this, so add the one-way trip to the position
+      const position = now.playing ? now.position + syncRtt.current / 2000 : now.position;
       fetch(`/api/rooms/${code}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'sync', hostToken, currentId: current.current, ...now }),
+        body: JSON.stringify({ action: 'sync', hostToken, currentId: current.current, ...now, position }),
+      }).then(() => {
+        const rtt = performance.now() - sentAt;
+        syncRtt.current = syncRtt.current ? syncRtt.current * 0.6 + rtt * 0.4 : rtt;
       }).catch(() => {});
-    }, 2000);
+    }, 1000);
     return () => clearInterval(timer);
   }, [code, hostToken]);
 

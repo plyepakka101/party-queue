@@ -7,7 +7,7 @@ import MicMeter from '../MicMeter.js';
 import LyricsOverlay from '../LyricsOverlay.js';
 import { formatUpNextTicker } from '../../../../lib/queue.js';
 import { mapShortcut } from '../../../../lib/shortcuts.js';
-import { seekTarget } from '../../../../lib/sync.js';
+import { seekTarget, estimatePosition, calibrateLead, clampOffset } from '../../../../lib/sync.js';
 import { useRoomLive } from '../../../../lib/useRoomLive.js';
 import { useWakeLock } from '../../../../lib/useWakeLock.js';
 
@@ -25,7 +25,27 @@ export default function Display({ params }) {
   const [qr, setQr] = useState('');
   const [qrOpen, setQrOpen] = useState(false);
   const wakeLock = useWakeLock(true);
+  const [offset, setOffset] = useState(0); // manual per-device nudge, seconds
+  const stateRef = useRef(state);
+  const offsetRef = useRef(0);
+  const leadRef = useRef(0); // learned buffering lead for this device
+  const lastSeek = useRef(0);
+  const calibrated = useRef(true);
+  stateRef.current = state;
+  offsetRef.current = offset;
   const getPlaybackTime = useCallback(() => player.current?.getCurrentTime?.() ?? null, []);
+
+  useEffect(() => {
+    try {
+      setOffset(clampOffset(localStorage.getItem('pq-sync-offset')));
+    } catch {}
+  }, []);
+
+  const nudge = (delta) => setOffset((cur) => {
+    const next = clampOffset(cur + delta);
+    try { localStorage.setItem('pq-sync-offset', String(next)); } catch {}
+    return next;
+  });
 
   useEffect(() => {
     QRCode.toDataURL(`${window.location.origin}/room/${code}`, { margin: 1, width: 320 }).then(setQr);
@@ -82,16 +102,46 @@ export default function Display({ params }) {
     const since = (Date.now() - fetchedAt) / 1000;
     if (loaded.current !== playing.id) {
       loaded.current = playing.id;
-      p.loadVideoById(playing.video_id, seekTarget(sync, since, 0, 0) ?? 0);
+      lastSeek.current = Date.now();
+      const start = seekTarget(sync, since, 0, 0, leadRef.current);
+      p.loadVideoById(playing.video_id, start === null ? 0 : start + offsetRef.current);
       return;
     }
     if (!sync) return;
-    const target = seekTarget(sync, since, p.getCurrentTime());
-    if (target !== null) p.seekTo(target, true);
     const isPlaying = p.getPlayerState() === 1;
     if (sync.playing && !isPlaying) p.playVideo();
     if (!sync.playing && isPlaying) p.pauseVideo();
   }, [ready, state]);
+
+  // Keep the drift small between server updates: check twice a second against the
+  // latest known position of the main screen instead of waiting for the next fetch.
+  useEffect(() => {
+    if (!ready) return;
+    const timer = setInterval(() => {
+      const p = player.current;
+      const { playing, sync, fetchedAt } = stateRef.current;
+      if (!p?.getCurrentTime || !playing || !sync?.playing || loaded.current !== playing.id) return;
+      if (p.getPlayerState() !== 1) return; // buffering or paused: nothing to measure
+      const since = (Date.now() - fetchedAt) / 1000;
+      const local = p.getCurrentTime();
+      const sinceSeek = Date.now() - lastSeek.current;
+      const aimed = (estimatePosition(sync, since) ?? local) + offsetRef.current;
+
+      // ~1.5s after a seek has settled, the remaining gap is this device's latency
+      if (lastSeek.current && sinceSeek > 1500 && sinceSeek < 2500 && !calibrated.current) {
+        calibrated.current = true;
+        leadRef.current = calibrateLead(leadRef.current, aimed - local);
+      }
+      if (sinceSeek < 2500) return; // let a fresh seek finish buffering
+      const target = seekTarget({ ...sync, position: sync.position + offsetRef.current }, since, local, undefined, leadRef.current);
+      if (target !== null) {
+        lastSeek.current = Date.now();
+        calibrated.current = false;
+        p.seekTo(target, true);
+      }
+    }, 500);
+    return () => clearInterval(timer);
+  }, [ready]);
 
   return (
     <div
@@ -160,6 +210,11 @@ export default function Display({ params }) {
             🔤 {lyricSize === 'sm' ? 'S' : lyricSize === 'lg' ? 'L' : 'M'}
           </button>
         )}
+        <span className="sync-nudge" onDoubleClick={(e) => e.stopPropagation()} title="ปรับให้ภาพตรงกับจอหลัก">
+          <button type="button" className="ghost" aria-label="เร็วขึ้น 0.25 วินาที" onClick={(e) => { e.stopPropagation(); nudge(0.25); }}>⏩</button>
+          <small>{offset > 0 ? '+' : ''}{offset.toFixed(2)}s</small>
+          <button type="button" className="ghost" aria-label="ช้าลง 0.25 วินาที" onClick={(e) => { e.stopPropagation(); nudge(-0.25); }}>⏪</button>
+        </span>
         {wakeLock.supported && (
           <button
             type="button"
